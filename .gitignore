@@ -48,7 +48,7 @@ node_modules/
 *.tsbuildinfo
 .dart_tool/
 .flutter-plugins*
-android/key.properties
+**/android/key.properties
 .runtime/
 
 web/test-results/
