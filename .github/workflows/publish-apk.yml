@@ -1,0 +1,58 @@
+name: Publish verified Android release
+on:
+  push:
+    paths: ['deploy/android-release.json', '.github/workflows/publish-apk.yml']
+  workflow_dispatch:
+permissions: {contents: write, actions: read}
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - id: verify
+        name: Verify the source build and its emulator result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(jq -er '.build_run' deploy/android-release.json)
+          sha=$(jq -er '.build_commit' deploy/android-release.json)
+          tag=$(jq -er '.tag' deploy/android-release.json)
+          [[ "$run" =~ ^[0-9]+$ && "$sha" =~ ^[a-f0-9]{40}$ && "$tag" =~ ^rs-ai-android-v[0-9.]+-preview\.[0-9]+$ ]]
+          test "$tag" = "$(cat mobile/release-tag.txt)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > /tmp/source.json
+          jq -e --arg sha "$sha" --arg ref "$GITHUB_REF_NAME" '.head_sha==$sha and .head_branch==$ref and .path==".github/workflows/android.yml" and .event=="push"' /tmp/source.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" | jq -e '([.jobs[]|select(.conclusion=="success").name]|contains(["apk","install-test"]))' >/dev/null
+          git merge-base --is-ancestor "$sha" HEAD
+          git diff --exit-code "$sha" HEAD -- mobile/lib mobile/assets mobile/android mobile/pubspec.yaml mobile/pubspec.lock
+          printf 'run=%s\nsha=%s\ntag=%s\n' "$run" "$sha" "$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: RS-AI-Android
+          path: package
+          run-id: ${{ steps.verify.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Verify checksum and publish original APK
+        working-directory: package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.verify.outputs.tag }}
+          SOURCE: ${{ steps.verify.outputs.sha }}
+          SOURCE_RUN: ${{ steps.verify.outputs.run }}
+        run: |
+          set -euo pipefail
+          sha256sum -c RS-AI.apk.sha256
+          checksum=$(sha256sum RS-AI.apk | cut -d' ' -f1)
+          # No clobber: an existing release must already contain these exact bytes.
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" >/tmp/release.json 2>/dev/null; then
+            jq -e --arg sum "sha256:$checksum" '.assets[]|select(.name=="RS-AI.apk" and .digest==$sum)' /tmp/release.json >/dev/null
+            exit 0
+          fi
+          notes="Universal Flutter Android APK, release runtime with a test signature for sideloading. Built from $SOURCE in verified run https://github.com/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN. APK signature, package identity, emulator installation and visible workspace were checked. SHA-256: $checksum. Connect a trusted HTTPS RS AI web origin in Settings, or use the web app’s device enrollment link. This is not a Play Store release or a hosted backend."
+          if ! gh release create "$TAG" RS-AI.apk RS-AI.apk.sha256 pubspec.lock --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title 'RS AI · Android workspace 1.0 preview' --notes "$notes" 2>/tmp/release-error; then
+            cat /tmp/release-error
+            echo "::error title=APK publication::$(head -c 600 /tmp/release-error | tr '\n' ' ')"
+            exit 1
+          fi

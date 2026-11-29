@@ -4,6 +4,8 @@ A native Flutter Android app and a responsive Next.js workspace sharing a FastAP
 
 **[Download the Android APK](https://github.com/Rusindu12/1234/releases/download/rs-ai-android-v1.0.0-preview.1/RS-AI.apk)** · [Release, checksum & resolved Flutter dependencies](https://github.com/Rusindu12/1234/releases/tag/rs-ai-android-v1.0.0-preview.1) · [Android builds](https://github.com/Rusindu12/1234/actions/workflows/android.yml) · [Platform checks](https://github.com/Rusindu12/1234/actions/workflows/platform.yml)
 
+![RS AI web workspace](docs/workspace.webp)
+
 ## Start the shared deployment
 
 Requires Docker Engine with Compose v2, Python 3 for secret generation, persistent storage, and an actual model endpoint. To accept sign-ins from the APK, expose the web origin over trusted HTTPS.
@@ -30,7 +32,7 @@ For localhost-only evaluation, omit the `https` profile, open `http://localhost:
 | Identity | Argon2id password hashes, expiring revocable sessions, HttpOnly web cookies, Android encrypted storage, optional verified Google ID tokens. Server-local single-use admin enrollment with encrypted TOTP secrets, replay protection, rate limits, and audit records. |
 | AI | Durable PostgreSQL queue; provider routing/health, text fallback, credit reservation, per-attempt usage and invoice reconciliation. Real HTTP adapters for text, vision, image, video, audio and search. No provider key is sent to either client. |
 | Business | Editable LKR catalog, currency-isolated reporting, prepaid monthly/yearly terms, manual renewal and scheduled plan changes, credit packs, grants, expiry, hosted PayHere checkout, signed notifications, merchant retrieval and full refund submission/reconciliation. |
-| Accounting | Immutable matched debit/credit postings, idempotent settlement, nonnegative credit lots, expense and income posting, invoice payables, cash-basis P&L, per-model/feature cost attribution, charts, paginated search, PDF and CSV journal export. |
+| Accounting | Immutable matched debit/credit postings, idempotent settlement, nonnegative credit lots, expense and income posting, invoice payables, management P&L, per-model/feature cost attribution, charts, paginated search, PDF and CSV journal export. |
 | Operations | PostgreSQL migrations, restricted runtime database role, Redis rate limiting (transactional PostgreSQL fallback for development), worker lease recovery, Caddy TLS, daily backup job, status and audit console, GitHub Actions build/test pipelines. |
 
 ## Read before deployment
