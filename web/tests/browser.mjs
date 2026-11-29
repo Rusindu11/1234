@@ -32,8 +32,11 @@ try {
   await page.getByRole("button", { name: "Research", exact: true }).click();
   assert.equal(await page.locator(".directory>button").count(), 4);
   await page.keyboard.press("Control+k");
-  await page.getByPlaceholder("Find a tool or conversation…").fill("translate");
-  await page.getByRole("button", { name: "Translator Productivity" }).click();
+  await page.getByPlaceholder("Find a tool or conversation…").fill("translat");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Translator/ })
+    .click();
   await page
     .getByRole("heading", { name: "Translator", exact: true })
     .waitFor();
@@ -80,11 +83,14 @@ try {
   await page
     .getByRole("button", { name: "Save conversation", exact: true })
     .click();
+  await page.getByRole("button", { name: "Unsave conversation" }).waitFor();
   await page.getByRole("button", { name: "Saved items", exact: true }).click();
   assert.equal(await page.locator(".activity-row").count(), 1);
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Dark · Switch" }).click();
-  assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+  await page.waitForFunction(
+    () => document.documentElement.dataset.theme === "light",
+  );
   await page.getByRole("button", { name: "Light · Switch" }).click();
   await page
     .getByRole("button", { name: "Credits & plans", exact: true })

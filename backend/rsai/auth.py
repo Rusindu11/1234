@@ -20,7 +20,7 @@ class Input(BaseModel):
 class Login(Input):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=256)
-    otp: str = Field(default="", max_length=8)
+    otp: str = Field(default="", pattern=r"^(?:[0-9]{6})?$")
 
     @field_validator("email")
     @classmethod

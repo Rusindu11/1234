@@ -6,7 +6,7 @@ on:
 permissions: {contents: read}
 jobs:
   postgres-contracts:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     services:
       postgres:
@@ -22,7 +22,7 @@ jobs:
       - run: python -m pytest -q backend/tests
         env: {RS_AI_TEST_DATABASE_URL: 'postgresql://rs_test:ci-only-password@localhost:5432/rsai_test'}
   deployment-and-browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -31,13 +31,14 @@ jobs:
       - run: python3 scripts/configure.py
       - name: Build isolated Docker deployment
         run: docker compose -f compose.yaml -f deploy/compose.ci.yaml up --build --wait --wait-timeout 180
+      - name: Typecheck browser source
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npx next typegen && npm run typecheck
       - name: Browser and Android bearer-session contract
         working-directory: web
-        run: |
-          npm ci --no-audit --no-fund
-          npm run typecheck
-          npx playwright-core install --with-deps chromium
-          TEST_ORIGIN=http://127.0.0.1:3000 node tests/browser.mjs
+        run: CHROME_BIN="$(command -v google-chrome)" TEST_ORIGIN=http://127.0.0.1:3000 node tests/browser.mjs
+      - name: Validate TLS proxy configuration
+        run: docker compose --profile https run --rm --no-deps https caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Backup and restore drill on a disposable database
         run: |
           docker compose exec -T db sh -ec 'pg_dump -U rs_owner -Fc rsai >/tmp/check.dump; createdb -U rs_owner rsai_restorecheck; pg_restore -U rs_owner --exit-on-error --no-owner -d rsai_restorecheck /tmp/check.dump; psql -U rs_owner -d rsai_restorecheck -c "select count(*) from schema_migrations"'

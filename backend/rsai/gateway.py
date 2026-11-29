@@ -1,6 +1,7 @@
 """Adapters accept deployment-owned endpoints only. Never fetch a URL from a prompt."""
 
 import base64, io, json, os, subprocess, sys, time
+from pathlib import Path
 from dataclasses import dataclass
 import httpx
 from PIL import Image, UnidentifiedImageError
@@ -111,7 +112,7 @@ def extract(file):
     if file["mime"] == "application/pdf":
         # Isolate parsing from the worker: bound CPU, address space, pages, stdout.
         p = subprocess.run(
-            [sys.executable, "-m", "rsai.pdf_text"],
+            [sys.executable, str(Path(__file__).with_name("pdf_text.py"))],
             input=bytes(file["bytes"]),
             capture_output=True,
             timeout=12,

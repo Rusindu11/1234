@@ -461,8 +461,15 @@ def finance(currency: Literal["LKR", "USD"] = "LKR", u=Depends(admin)):
         )
         by_service = allrows(
             c,
-            "SELECT model_id,tool,provider,count(*) requests,sum(credits) credits,sum(estimated_cost_minor) estimated_cost,sum(actual_cost_minor) actual_cost,count(*) FILTER(WHERE actual_cost_minor IS NULL) unreconciled,sum(coalesce((revenue_estimates->>%s)::numeric,0)) attributed_revenue FROM usage WHERE currency=%s GROUP BY model_id,tool,provider ORDER BY requests DESC",
-            (currency, currency),
+            """SELECT model_id,tool,provider,count(*) AS requests,sum(credits) AS credits,
+                    sum(estimated_cost_minor) FILTER (WHERE currency=%s) AS estimated_cost,
+                    sum(actual_cost_minor) FILTER (WHERE currency=%s) AS actual_cost,
+                    count(*) FILTER (WHERE actual_cost_minor IS NULL OR currency!=%s
+                        OR (revenue_estimates - %s::text) != '{}'::jsonb) AS unreconciled,
+                    sum(coalesce((revenue_estimates->>%s)::numeric,0)) AS attributed_revenue
+               FROM usage WHERE currency=%s OR jsonb_exists(revenue_estimates,%s)
+               GROUP BY model_id,tool,provider ORDER BY requests DESC""",
+            (currency,) * 7,
         )
         return {
             "currency": currency,
@@ -489,7 +496,7 @@ def finance(currency: Literal["LKR", "USD"] = "LKR", u=Depends(admin)):
             )["n"],
             "plans": allrows(
                 c,
-                """WITH sales AS (SELECT o.plan_id, sum(o.amount_minor) sales,sum(CASE WHEN status IN ('disputed','refunded') THEN amount_minor ELSE 0 END) refunds FROM orders o WHERE currency=%s AND paid_at IS NOT NULL GROUP BY plan_id), costs AS (SELECT o.plan_id,sum(coalesce(u.actual_cost_minor,u.estimated_cost_minor,0)*f.units/nullif(j.quote,0)) attributed_cost, count(*) FILTER(WHERE u.actual_cost_minor IS NULL AND u.estimated_cost_minor IS NULL OR u.currency!=o.currency) unknown FROM funding f JOIN jobs j ON j.id=f.job_id JOIN lots l ON l.id=f.lot_id JOIN orders o ON l.order_id=o.id JOIN usage u ON u.job_id=j.id AND u.status='succeeded' AND u.currency=o.currency WHERE o.currency=%s GROUP BY o.plan_id) SELECT sales.*,coalesce(costs.attributed_cost,0) attributed_cost,coalesce(unknown,0) unknown FROM sales LEFT JOIN costs USING(plan_id) ORDER BY sales DESC""",
+                """WITH sales AS (SELECT o.plan_id, sum(o.amount_minor) sales,sum(CASE WHEN status IN ('disputed','refunded') THEN amount_minor ELSE 0 END) refunds FROM orders o WHERE currency=%s AND paid_at IS NOT NULL GROUP BY plan_id), costs AS (SELECT o.plan_id,sum(CASE WHEN u.currency=o.currency THEN coalesce(u.actual_cost_minor,u.estimated_cost_minor,0)*f.units/nullif(j.quote,0) ELSE 0 END) attributed_cost, count(*) FILTER(WHERE u.actual_cost_minor IS NULL AND u.estimated_cost_minor IS NULL OR u.currency!=o.currency) unknown FROM funding f JOIN jobs j ON j.id=f.job_id JOIN lots l ON l.id=f.lot_id JOIN orders o ON l.order_id=o.id JOIN usage u ON u.job_id=j.id AND u.status='succeeded' WHERE o.currency=%s GROUP BY o.plan_id) SELECT sales.*,coalesce(costs.attributed_cost,0) attributed_cost,coalesce(unknown,0) unknown FROM sales LEFT JOIN costs USING(plan_id) ORDER BY sales DESC""",
                 (currency, currency),
             ),
             "trial_balance": one(

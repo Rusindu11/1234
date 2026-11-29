@@ -1512,7 +1512,8 @@ export default function Workspace() {
           <div className="command-results">
             {tools
               .filter((t) =>
-                (t.name + " " + t.group)
+                [t.name, t.id, t.group, t.desc]
+                  .join(" ")
                   .toLowerCase()
                   .includes(search.toLowerCase()),
               )
@@ -1534,7 +1535,8 @@ export default function Workspace() {
                 </button>
               ))}
             {!tools.some((t) =>
-              (t.name + " " + t.group)
+              [t.name, t.id, t.group, t.desc]
+                .join(" ")
                 .toLowerCase()
                 .includes(search.toLowerCase()),
             ) &&

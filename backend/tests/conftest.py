@@ -104,3 +104,8 @@ def merchant(monkeypatch):
     monkeypatch.setenv("PAYHERE_MERCHANT_SECRET", secrets.token_hex(24))
     monkeypatch.setenv("PUBLIC_ORIGIN", "https://testserver")
     monkeypatch.setenv("PAYHERE_MODE", "sandbox")
+
+
+def pytest_runtest_logreport(report):
+    if os.getenv("GITHUB_ACTIONS") and report.failed:
+        print(f"::error title=Contract test failed::{report.nodeid} ({report.when})")

@@ -48,8 +48,14 @@ def main():
             ):
                 raise SystemExit("Rotation declined.")
         pw = getpass.getpass("New admin password (16+ characters): ")
-        if len(pw) < 16 or pw != getpass.getpass("Confirm password: "):
-            raise SystemExit("Password too short or mismatch.")
+        if (
+            len(pw) < 16
+            or len(set(pw)) < 8
+            or pw != getpass.getpass("Confirm password: ")
+        ):
+            raise SystemExit(
+                "Use a varied password of at least 16 characters and enter it twice."
+            )
         secret = pyotp.random_base32()
         totp = pyotp.TOTP(secret)
         print(
