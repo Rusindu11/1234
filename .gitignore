@@ -33,3 +33,20 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Local data and tools
+.env
+.env.*
+!.env.example
+*.pem
+*.pyc
+__pycache__/
+.pytest_cache/
+.venv/
+node_modules/
+.next/
+*.tsbuildinfo
+.dart_tool/
+.flutter-plugins*
+android/key.properties
+.runtime/

@@ -1,0 +1,60 @@
+name: RS AI Android APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['mobile/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: subosito/flutter-action@v2
+        with: {flutter-version: '3.38.5', channel: stable, cache: true}
+      - run: flutter pub get && flutter test
+      - name: Compile installable preview (release runtime, test signature)
+        env:
+          RS_API_ORIGIN: ${{ vars.RS_API_ORIGIN }}
+        run: flutter build apk --release --dart-define="RS_API_ORIGIN=${RS_API_ORIGIN}" --build-number="${GITHUB_RUN_NUMBER}"
+      - name: Verify APK signature, package name and digest
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk RS-AI.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose RS-AI.apk
+          "$tools/aapt" dump badging RS-AI.apk > /tmp/badging
+          grep "package: name='ai.rs.workspace'" /tmp/badging
+          sha256sum RS-AI.apk > RS-AI.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RS-AI-Android
+          path: |
+            mobile/RS-AI.apk
+            mobile/RS-AI.apk.sha256
+            mobile/pubspec.lock
+  install-test:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: RS-AI-Android}
+      - name: Enable emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          script: |
+            adb install RS-AI.apk
+            adb shell am start -W -n ai.rs.workspace/.MainActivity
+            sleep 7
+            adb shell pidof ai.rs.workspace
+            adb shell uiautomator dump /sdcard/ui.xml
+            adb shell cat /sdcard/ui.xml | grep -q 'Creative studio'
