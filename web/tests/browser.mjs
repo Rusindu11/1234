@@ -3,6 +3,15 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright-core";
+let stage = "browser launch";
+process.once("uncaughtException", (e) => {
+  if (process.env.GITHUB_ACTIONS)
+    console.error(
+      `::error title=Browser test (${stage})::${String(e.message).slice(0, 700).replaceAll("\n", "%0A")}`,
+    );
+  console.error(e);
+  process.exit(1);
+});
 const origin = process.env.TEST_ORIGIN;
 if (!origin) throw new Error("Set TEST_ORIGIN to the test deployment.");
 const browser = await chromium.launch({
@@ -12,8 +21,9 @@ const browser = await chromium.launch({
     "--no-sandbox",
     "--disable-dev-shm-usage",
     "--disable-gpu",
-    "--no-zygote",
-    "--single-process",
+    ...(process.env.RS_SINGLE_PROCESS
+      ? ["--no-zygote", "--single-process"]
+      : []),
   ],
 });
 const page = await browser.newPage({ viewport: { width: 1368, height: 900 } }),
@@ -25,9 +35,11 @@ const email = `qa-${randomBytes(7).toString("hex")}@example.test`,
 const out = process.env.TEST_OUTPUT || "test-results";
 await mkdir(out, { recursive: true });
 try {
+  stage = "workspace navigation";
   await page.goto(origin);
   await page.getByRole("button", { name: "Gateway online" }).waitFor();
   await page.screenshot({ path: out + "/overview.png" });
+  stage = "tool search";
   await page.getByRole("button", { name: "View all tools" }).click();
   await page.getByRole("button", { name: "Research", exact: true }).click();
   assert.equal(await page.locator(".directory>button").count(), 4);
@@ -40,6 +52,7 @@ try {
   await page
     .getByRole("heading", { name: "Translator", exact: true })
     .waitFor();
+  stage = "identity";
   await page.getByRole("button", { name: "Claim your free credits" }).click();
   await page.getByLabel("Display name", { exact: true }).fill("QA Creator");
   await page.getByLabel("Email address").fill(email);
@@ -48,6 +61,7 @@ try {
     .getByRole("button", { name: "Create account", exact: true })
     .click();
   await page.getByText("Welcome to your workspace", { exact: true }).waitFor();
+  stage = "generation and shared balance";
   await page.getByRole("button", { name: "New chat", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Your prompt" })
@@ -79,6 +93,7 @@ try {
   );
   assert.equal(me.balance, 99);
   assert.equal(threads.length, 1);
+  stage = "library and preferences";
   await page.getByRole("button", { name: "History", exact: true }).click();
   await page
     .getByRole("button", { name: "Save conversation", exact: true })
@@ -98,12 +113,14 @@ try {
   await page.getByRole("button", { name: "Yearly", exact: true }).click();
   assert.equal(await page.locator(".plan").count(), 4);
   assert.equal(await page.locator(".plan .btn:disabled").count(), 4);
+  stage = "permissions";
   await page.goto(origin + "/admin");
   await page.getByRole("button", { name: "Administrator sign-in" }).waitFor();
   assert.equal(
     (await fetch(origin + "/api/admin/finance", { headers })).status,
     403,
   );
+  stage = "mobile layout";
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(origin);
   await page.getByRole("button", { name: "Gateway online" }).waitFor();
@@ -116,6 +133,7 @@ try {
   await page.getByRole("button", { name: "Open navigation" }).click();
   await page.getByRole("button", { name: "History", exact: true }).click();
   await page.getByRole("heading", { name: "History", exact: true }).waitFor();
+  stage = "account deletion";
   const erased = await fetch(origin + "/api/me/delete", {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
