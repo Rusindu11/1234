@@ -39,7 +39,7 @@ class _WorkspaceState extends State<Workspace> {
   Future<void> run(Future<void> Function() f) async {if(busy)return;setState(()=>busy=true);try{await f();}catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}finally{if(mounted)setState(()=>busy=false);}}
   Future<void> connect() async {
     final value=await textDialog('Connect your workspace','HTTPS address of your deployed RS AI web application',api.origin);
-    if(value!=null){await api.connect(value);me={};history=[];messages=[];thread='';catalog={};await refresh();status='';}
+    if(value!=null){await api.connect(value);me={};history=[];messages=[];notices=[];payments=[];thread='';fileId='';fileName='';catalog={};await refresh();status='';}
   }
   Future<String?> textDialog(String title,String hint,String initial) async {
     var value=initial;return showDialog<String>(context:context,builder:(c)=>AlertDialog(title:Text(title),content:TextFormField(initialValue:initial,onChanged:(v)=>value=v,decoration:InputDecoration(helperText:hint,helperMaxLines:3)),actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(c,value),child:const Text('Save'))]));
