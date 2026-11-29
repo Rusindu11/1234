@@ -1,0 +1,107 @@
+name: rs-ai
+x-runtime: &runtime
+  DATABASE_URL: postgresql://rs_app:${APP_DB_PASSWORD:?Run scripts/configure.py}@db:5432/rsai
+  REDIS_URL: redis://cache:6379/0
+  DB_POOL_SIZE: ${DB_POOL_SIZE:-12}
+  AUTO_MIGRATE: '0'
+  COOKIE_SECURE: ${COOKIE_SECURE:-true}
+  PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
+  ADMIN_ENCRYPTION_KEY: ${ADMIN_ENCRYPTION_KEY:?Run scripts/configure.py}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+  OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+  COMPATIBLE_BASE_URL: ${COMPATIBLE_BASE_URL:-}
+  COMPATIBLE_API_KEY: ${COMPATIBLE_API_KEY:-}
+  OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  SEARXNG_URL: ${SEARXNG_URL:-}
+  SEARCH_API_KEY: ${SEARCH_API_KEY:-}
+  VOICE_CHAT_MODEL: ${VOICE_CHAT_MODEL:-gpt-4o-mini}
+  VOICE_TTS_MODEL: ${VOICE_TTS_MODEL:-tts-1}
+  PAYHERE_MODE: ${PAYHERE_MODE:-sandbox}
+  PAYHERE_MERCHANT_ID: ${PAYHERE_MERCHANT_ID:-}
+  PAYHERE_MERCHANT_SECRET: ${PAYHERE_MERCHANT_SECRET:-}
+  PAYHERE_APP_ID: ${PAYHERE_APP_ID:-}
+  PAYHERE_APP_SECRET: ${PAYHERE_APP_SECRET:-}
+  PAYHERE_CURRENCIES: ${PAYHERE_CURRENCIES:-LKR}
+  LIVE_PAYMENTS_APPROVED: ${LIVE_PAYMENTS_APPROVED:-false}
+x-backend: &backend
+  build: ./backend
+  image: rs-ai-backend:local
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  environment: *runtime
+  depends_on:
+    migrate: {condition: service_completed_successfully}
+    cache: {condition: service_healthy}
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: rsai
+      POSTGRES_USER: rs_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/configure.py}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Run scripts/configure.py}
+    volumes: [pgdata:/var/lib/postgresql/data, ./deploy/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro]
+    healthcheck: {test: [CMD-SHELL, 'pg_isready -U rs_owner -d rsai'], interval: 3s, timeout: 5s, retries: 30}
+  cache:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: [redis-server, --appendonly, 'yes', --maxmemory, 128mb, --maxmemory-policy, noeviction]
+    volumes: [redisdata:/data]
+    healthcheck: {test: [CMD, redis-cli, ping], interval: 5s, timeout: 3s, retries: 20}
+  migrate:
+    image: rs-ai-backend:local
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://rs_owner:${POSTGRES_PASSWORD}@db:5432/rsai
+    depends_on: {db: {condition: service_healthy}}
+    volumes: [./deploy/privileges.sql:/tmp/privileges.sql:ro]
+    command: [python, -c, "from rsai.db import migrate,pool; migrate(); c=pool().getconn(); c.execute(open('/tmp/privileges.sql').read()); c.commit(); c.close()"]
+  api:
+    <<: *backend
+    healthcheck: {test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=3)"], interval: 8s, timeout: 5s, retries: 15}
+  provision:
+    <<: *backend
+    profiles: [admin]
+    restart: 'no'
+    environment:
+      <<: *runtime
+      ADMIN_BOOTSTRAP_CODE: ${ADMIN_BOOTSTRAP_CODE:-}
+    entrypoint: [python, -m, rsai.cli]
+    command: [--help]
+  worker:
+    <<: *backend
+    command: [python, -m, rsai.worker]
+  web:
+    build: ./web
+    restart: unless-stopped
+    ports: ['127.0.0.1:3000:3000']
+    depends_on: {api: {condition: service_healthy}}
+    healthcheck: {test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"], interval: 6s, timeout: 5s, retries: 20}
+  https:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    environment: {RS_DOMAIN: '${RS_DOMAIN:?Set a public domain}'}
+    ports: ['80:80','443:443']
+    volumes: [./deploy/Caddyfile:/etc/caddy/Caddyfile:ro,caddydata:/data,caddyconfig:/config]
+    depends_on: [web]
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [models]
+    restart: unless-stopped
+    volumes: [models:/root/.ollama]
+  backup:
+    image: postgres:17-alpine
+    profiles: [backups]
+    restart: unless-stopped
+    environment: {PGHOST: db,PGUSER: rs_owner,PGDATABASE: rsai,PGPASSWORD: '${POSTGRES_PASSWORD}'}
+    volumes: [backups:/backups,./deploy/backup.sh:/usr/local/bin/rs-backup:ro]
+    entrypoint: [/usr/local/bin/rs-backup]
+    depends_on: {db: {condition: service_healthy}}
+volumes: {pgdata: {}, redisdata: {}, models: {}, caddydata: {}, caddyconfig: {}, backups: {}}

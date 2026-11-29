@@ -50,3 +50,6 @@ node_modules/
 .flutter-plugins*
 android/key.properties
 .runtime/
+
+web/test-results/
+*.dump

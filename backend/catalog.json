@@ -1,0 +1,265 @@
+{
+  "settings": {
+    "signup_credits": 100,
+    "free_daily_limit": 30,
+    "free_expiry_days": 30
+  },
+  "models": [
+    [
+      "qwen",
+      "Qwen 2.5",
+      "ollama",
+      "qwen2.5:3b",
+      [
+        "chat",
+        "code",
+        "pdf",
+        "summary",
+        "translate",
+        "document",
+        "file",
+        "research"
+      ],
+      1,
+      10,
+      false,
+      0
+    ],
+    [
+      "llama",
+      "Llama 3.2",
+      "ollama",
+      "llama3.2:3b",
+      [
+        "chat",
+        "code",
+        "pdf",
+        "summary",
+        "translate",
+        "document",
+        "file",
+        "research"
+      ],
+      1,
+      20,
+      false,
+      0
+    ],
+    [
+      "local",
+      "Local inference",
+      "compatible",
+      "smollm2",
+      [
+        "chat",
+        "code",
+        "pdf",
+        "summary",
+        "translate",
+        "document",
+        "file",
+        "research"
+      ],
+      1,
+      30,
+      false,
+      0
+    ],
+    [
+      "gpt",
+      "GPT-4o mini",
+      "openai",
+      "gpt-4o-mini",
+      [
+        "chat",
+        "code",
+        "pdf",
+        "summary",
+        "translate",
+        "document",
+        "file",
+        "research",
+        "vision"
+      ],
+      3,
+      40,
+      true,
+      null
+    ],
+    [
+      "image",
+      "GPT Image",
+      "openai",
+      "gpt-image-1",
+      [
+        "image"
+      ],
+      12,
+      10,
+      true,
+      null
+    ],
+    [
+      "video",
+      "Sora",
+      "openai",
+      "sora-2",
+      [
+        "video"
+      ],
+      80,
+      10,
+      true,
+      null
+    ],
+    [
+      "speech",
+      "Speech Studio",
+      "openai",
+      "tts-1",
+      [
+        "tts"
+      ],
+      4,
+      10,
+      false,
+      null
+    ],
+    [
+      "transcription",
+      "Whisper",
+      "openai",
+      "whisper-1",
+      [
+        "transcribe",
+        "voice"
+      ],
+      3,
+      10,
+      false,
+      null
+    ],
+    [
+      "web",
+      "Search index",
+      "search",
+      "searxng",
+      [
+        "search"
+      ],
+      1,
+      10,
+      false,
+      0
+    ]
+  ],
+  "features": [
+    "chat",
+    "code",
+    "pdf",
+    "summary",
+    "translate",
+    "document",
+    "file",
+    "research",
+    "image",
+    "video",
+    "voice",
+    "transcribe",
+    "tts",
+    "vision",
+    "search"
+  ],
+  "plans": [
+    [
+      "basic-month",
+      "Basic Monthly",
+      "month",
+      1,
+      59000,
+      "LKR",
+      400,
+      60
+    ],
+    [
+      "basic-year",
+      "Basic Yearly",
+      "year",
+      12,
+      590000,
+      "LKR",
+      4800,
+      60
+    ],
+    [
+      "standard-month",
+      "Standard Monthly",
+      "month",
+      1,
+      149000,
+      "LKR",
+      1300,
+      180
+    ],
+    [
+      "standard-year",
+      "Standard Yearly",
+      "year",
+      12,
+      1490000,
+      "LKR",
+      15600,
+      180
+    ],
+    [
+      "premium-month",
+      "Premium Monthly",
+      "month",
+      1,
+      299000,
+      "LKR",
+      3200,
+      400
+    ],
+    [
+      "premium-year",
+      "Premium Yearly",
+      "year",
+      12,
+      2990000,
+      "LKR",
+      38400,
+      400
+    ],
+    [
+      "ultimate-month",
+      "Ultimate Monthly",
+      "month",
+      1,
+      599000,
+      "LKR",
+      7000,
+      900
+    ],
+    [
+      "ultimate-year",
+      "Ultimate Yearly",
+      "year",
+      12,
+      5990000,
+      "LKR",
+      84000,
+      900
+    ],
+    [
+      "credit-pack",
+      "Studio credits",
+      "pack",
+      0,
+      49000,
+      "LKR",
+      300,
+      60
+    ]
+  ]
+}

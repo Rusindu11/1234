@@ -1,0 +1,14 @@
+# Test harness only. Never merge this override into a deployment.
+services:
+  transport-fixture:
+    image: rs-ai-backend:local
+    volumes: [./backend/tests/ci_transport.py:/fixtures/ci_transport.py:ro]
+    command: [uvicorn, ci_transport:app, --app-dir, /fixtures, --host, 0.0.0.0, --port, '9080']
+  api:
+    environment: {COMPATIBLE_BASE_URL: 'http://transport-fixture:9080/v1', COOKIE_SECURE: 'false'}
+  worker:
+    environment: {COMPATIBLE_BASE_URL: 'http://transport-fixture:9080/v1'}
+    depends_on:
+      transport-fixture: {condition: service_started}
+      migrate: {condition: service_completed_successfully}
+      cache: {condition: service_healthy}

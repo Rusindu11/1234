@@ -1,0 +1,10 @@
+{$RS_DOMAIN} {
+    encode zstd gzip
+    request_body {
+        max_size 9MB
+    }
+    header Strict-Transport-Security "max-age=31536000"
+    header X-Content-Type-Options nosniff
+    header Referrer-Policy strict-origin-when-cross-origin
+    reverse_proxy web:3000
+}

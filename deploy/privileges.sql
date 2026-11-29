@@ -1,0 +1,4 @@
+GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO rs_app;
+GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO rs_app;
+REVOKE UPDATE,DELETE ON journals,credit_events,audit FROM rs_app;
+REVOKE INSERT,UPDATE,DELETE ON schema_migrations,ledger_lines FROM rs_app;
