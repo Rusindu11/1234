@@ -125,6 +125,24 @@ def admin(u=Depends(current)):
     return u
 
 
+def browser_cookie(res, value, age):
+    # Hosted sites use Lax cookies. An explicitly embedded HTTPS preview instead
+    # gets a cookie partitioned by top-level site, never a JS-readable token.
+    embedded = os.getenv("EMBEDDED_PREVIEW_COOKIES") == "1"
+    res.set_cookie(
+        "rs_session",
+        value,
+        max_age=age,
+        httponly=True,
+        secure=embedded or os.getenv("COOKIE_SECURE", "true").lower() == "true",
+        samesite="none" if embedded else "lax",
+        path="/api",
+    )
+    if embedded:
+        # Python <3.14's SimpleCookie does not yet know the Partitioned attribute.
+        res.headers["set-cookie"] += "; Partitioned"
+
+
 def issue(c, req, res, uid, mfa=False):
     token = secrets.token_urlsafe(40)
     hours = 8 if mfa else 168
@@ -137,15 +155,7 @@ def issue(c, req, res, uid, mfa=False):
     if req.headers.get("x-rs-client") == "android":
         data["token"] = token
     else:
-        res.set_cookie(
-            "rs_session",
-            token,
-            max_age=hours * 3600,
-            httponly=True,
-            secure=os.getenv("COOKIE_SECURE", "true").lower() == "true",
-            samesite="lax",
-            path="/api",
-        )
+        browser_cookie(res, token, hours * 3600)
     return data
 
 
@@ -318,7 +328,7 @@ def logout(req: Request, res: Response):
         c.execute(
             "DELETE FROM sessions WHERE token_hash=%s", (digest(token_from(req)),)
         )
-    res.delete_cookie("rs_session", path="/api")
+    browser_cookie(res, "", 0)
     return {"ok": True}
 
 

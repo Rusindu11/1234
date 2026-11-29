@@ -7,6 +7,17 @@ The APK, web client and API are real application code. **Installable does not me
 - Chromium browser suite covers desktop/mobile, search, registration, real API submission and polling, Android bearer-session synchronization, saved history, theme changes, plans, admin denial and deletion. CI alone uses a test-only inference service, excluded from deployment images. A separate preview smoke test generated a real assistant reply from the local CPU model and charged exactly one trial credit.
 - The deployment CI builds production web/backend images, starts PostgreSQL/Redis and a separate worker, tests the restricted runtime DB role, runs browser flows and restores a backup to a fresh disposable DB. [View actual check outcomes](https://github.com/Rusindu12/1234/actions/workflows/platform.yml); a configured workflow alone is not proof of a successful run.
 
+## Delivered release evidence — 29 November 2026 (UTC)
+
+| Check | Observed outcome |
+|---|---|
+| [Published Android preview](https://github.com/Rusindu12/1234/releases/tag/rs-ai-android-v1.0.0-preview.1) | `RS-AI.apk`, 51,513,074 bytes. SHA-256: `89bc6bc78e88e4839816a77149473cefca1165bade2d519957285c77a37852db`. This is the signed, installable binary, not an APK placeholder. |
+| [Compilation and emulator jobs](https://github.com/Rusindu12/1234/actions/runs/46297117163) | Flutter tests, build, signature verification, installation and visible launch **passed** on API 30. The original in-job publication failed. [Separate release promotion](https://github.com/Rusindu12/1234/actions/runs/46297950953) **passed**, distributing the same verified bytes from build commit `5bf33a15b44c907746106d683d8be7abba207258`. |
+| [Docker, DB and browser verification](https://github.com/Rusindu12/1234/actions/runs/46297950889) | Production container builds, PostgreSQL contracts, Redis-backed deployment, browser integration, Caddy configuration validation, runtime privilege check, and a backup-to-fresh-database restore **passed**. This did not provision a production domain. |
+| Local delivery checks | **16 PostgreSQL-backed API/adapter tests passed**. Optimized Next.js build and TypeScript checks passed. Chromium exercised the workspace with real local inference, checked Android bearer-session synchronization, and successfully completed a request in a cross-site embedded preview. |
+| Privileged console smoke test | Using an isolated test database and a real password + TOTP session, Chromium posted a hosting expense, found it in the journal, edited a package discount and model credit price, and checked the resulting audit entry. No default administrator was created in the preview for this test. |
+| Dependency review | `npm audit --omit=dev` and `pip-audit` against the resolved backend constraints reported no known advisories at verification time. This is not a penetration test or a guarantee against future vulnerabilities. |
+
 ## Reproduce
 
 ```sh

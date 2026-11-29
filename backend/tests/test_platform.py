@@ -654,3 +654,23 @@ def test_catalog_snapshot_and_ledger_filters(client, user, merchant, privileged)
     assert len(h.json()) == 1 and h.json()[0]["amount_minor"] == 59000
     assert client.get("/api/admin/records?q=missing", headers=privileged).json() == []
     assert client.get("/api/admin/records?export=csv", headers=user).status_code == 403
+
+
+def test_embedded_preview_scopes_cookie_without_exposing_bearer(client, monkeypatch):
+    monkeypatch.setenv("EMBEDDED_PREVIEW_COOKIES", "1")
+    headers = {"X-RS-Client": "web"}
+    r = client.post("/api/auth/guest", headers=headers, json={})
+    cookie = r.headers["set-cookie"]
+    assert r.status_code == 201 and "token" not in r.json()
+    assert all(
+        x in cookie
+        for x in ["HttpOnly", "Secure", "SameSite=none", "Partitioned", "Path=/api"]
+    )
+    assert client.get("/api/me").status_code == 200
+    assert (
+        "Max-Age=0"
+        in client.post("/api/auth/logout", headers=headers, json={}).headers[
+            "set-cookie"
+        ]
+    )
+    assert client.get("/api/me").status_code == 401
