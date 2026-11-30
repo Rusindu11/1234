@@ -1,0 +1,29 @@
+name: RS AI independent sandbox
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.devcontainer/**', '.github/tests/sandbox_smoke.py', '.github/workflows/sandbox.yml', 'compose.yaml', 'scripts/configure.py']
+permissions: {contents: read}
+jobs:
+  fresh-sandbox:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot a clean sandbox with real CPU inference
+        env: {PAYHERE_MODE: live}
+        run: |
+          # Non-secret sentinels: neither this file nor the calling shell should configure the app.
+          test ! -e .env
+          printf 'GOOGLE_CLIENT_ID=unrelated-project-setting\n' > .env
+          bash .devcontainer/sandbox.sh start
+          test "$(stat -c %a .runtime/rsai-sandbox/config.env)" = 600
+      - name: Send a real guest job using the APK API contract
+        run: python3 .github/tests/sandbox_smoke.py
+      - name: Test a second startup without regenerating credentials
+        run: |
+          before=$(sha256sum .runtime/rsai-sandbox/config.env)
+          bash .devcontainer/sandbox.sh start
+          test "$before" = "$(sha256sum .runtime/rsai-sandbox/config.env)"
+      - if: failure()
+        run: bash .devcontainer/sandbox.sh status && bash .devcontainer/sandbox.sh logs

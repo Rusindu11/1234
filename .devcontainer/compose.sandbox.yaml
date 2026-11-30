@@ -1,0 +1,24 @@
+# Independent, disposable x86-64 sandbox. No published inference or database port.
+services:
+  sandbox-model:
+    image: ghcr.io/ggml-org/llama.cpp:server-b12843@sha256:2d62a30809b90a704f34e5c659e9d95d5361c886ff426268d1639e4af558a661
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+    environment: {HOME: /tmp}
+    command: ['--model', '/models/smollm2.gguf', '--alias', 'smollm2', '--host', '0.0.0.0', '--port', '8080', '--ctx-size', '4096', '--threads', '2', '--parallel', '1']
+    volumes:
+      - type: bind
+        source: ./.runtime/rsai-sandbox/smollm2.gguf
+        target: /models/smollm2.gguf
+        read_only: true
+        bind: {create_host_path: false}
+    healthcheck: {test: [CMD, curl, -fsS, http://127.0.0.1:8080/health], interval: 3s, timeout: 4s, retries: 30}
+  api:
+    environment: &gateway {COMPATIBLE_BASE_URL: 'http://sandbox-model:8080/v1'}
+  worker:
+    environment: *gateway
+    depends_on:
+      sandbox-model: {condition: service_healthy}

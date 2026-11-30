@@ -1,0 +1,10 @@
+{
+  "name": "RS AI sandbox",
+  "image": "mcr.microsoft.com/devcontainers/universal:6.1.11-noble@sha256:90db92aa420415efc33b26005c3971142b9a71a3022f31fa77771033fd283c41",
+  "postStartCommand": ["bash", ".devcontainer/sandbox.sh", "start"],
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": { "label": "RS AI", "protocol": "http", "onAutoForward": "notify" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" }
+}
