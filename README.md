@@ -4,6 +4,8 @@ A native Flutter Android app and a responsive Next.js workspace sharing a FastAP
 
 **[Download the Android APK](https://github.com/Rusindu12/1234/releases/download/rs-ai-android-v1.0.0-preview.1/RS-AI.apk)** · [Release, checksum & resolved Flutter dependencies](https://github.com/Rusindu12/1234/releases/tag/rs-ai-android-v1.0.0-preview.1) · [Android builds](https://github.com/Rusindu12/1234/actions/workflows/android.yml) · [Platform checks](https://github.com/Rusindu12/1234/actions/workflows/platform.yml)
 
+**Phone shows “502 / Sandbox not found”?** The preview address is temporary; it is not the APK download or an always-on server. [Check the connection without reinstalling](docs/OPERATIONS.md#phone-connection-check).
+
 ![RS AI web workspace](docs/workspace.webp)
 
 ## Start the shared deployment

@@ -13,6 +13,13 @@ Start with a Linux host, Docker Compose v2, persistent disks, 2–4 CPUs and 4 G
 5. Enroll the administrator (below). Set model priority, operation price, plan access, usage limits, currencies, and package discounts. Seed prices are illustrative editable business inputs, not financial advice or fixed prices in either client.
 6. Install the APK and connect to the same origin. Test sign-in, chat and the financial policies with real devices and the merchant sandbox before enabling any real charge.
 
+## Phone connection check
+
+1. For a temporary Arena preview, reopen the workspace and open the current web **Live Preview** rather than a saved tab. For a deployed service, use its configured `PUBLIC_ORIGIN`.
+2. In the phone's browser, open `/api/health` on that same HTTPS address. A response of `{"status":"online","database":"online"}` confirms the phone reached the API and database **through the web address**. It does not test model or payment availability. A successful check on the server's `localhost` alone does not prove the phone can reach it.
+3. If the browser shows the hosting provider's **502 / Sandbox not found** page instead, the request did not reach RS AI. Reinstalling the APK or changing the account password will not restore the preview. If the current Live Preview is also unavailable, use an always-on deployment with a trusted HTTPS address as described above. A static site or APK download alone cannot run the backend and worker.
+4. Once the check succeeds, open the web app at the same address **without** `/api/health`. Use **Settings → Connect a device → Open in RS AI**, or enter just that HTTPS origin in the APK's **Settings → Server address**. Pick only a server you trust; different deployments may have different accounts and data.
+
 ## Private admin enrollment
 
 There is **no network bootstrap endpoint**. Set `ADMIN_BOOTSTRAP_CODE` privately to the one-time value requested by the project owner. The value is deliberately absent from source code, public build artifacts, images and examples. Run on the server:
