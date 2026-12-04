@@ -1,0 +1,122 @@
+"""Domain enumerations shared across backend, backtester, and API."""
+
+from enum import Enum
+
+
+class TradingMode(str, Enum):
+    PAPER = "PAPER"
+    TESTNET = "TESTNET"
+    LIVE = "LIVE"
+
+
+class ExecutionMode(str, Enum):
+    MANUAL_APPROVAL = "MANUAL_APPROVAL"
+    AUTO = "AUTO"
+
+
+class PositionMode(str, Enum):
+    ONE_WAY = "ONE_WAY"
+    HEDGE = "HEDGE"
+
+
+class MarginType(str, Enum):
+    ISOLATED = "ISOLATED"
+    CROSSED = "CROSSED"
+
+
+class Side(str, Enum):
+    BUY = "BUY"
+    SELL = "SELL"
+
+
+class PositionSide(str, Enum):
+    BOTH = "BOTH"
+    LONG = "LONG"
+    SHORT = "SHORT"
+
+
+class SignalDirection(str, Enum):
+    LONG = "LONG"
+    SHORT = "SHORT"
+    NEUTRAL = "NEUTRAL"
+
+
+class OrderType(str, Enum):
+    LIMIT = "LIMIT"
+    MARKET = "MARKET"
+    STOP_MARKET = "STOP_MARKET"
+    TAKE_PROFIT_MARKET = "TAKE_PROFIT_MARKET"
+    STOP = "STOP"
+    TAKE_PROFIT = "TAKE_PROFIT"
+    TRAILING_STOP_MARKET = "TRAILING_STOP_MARKET"
+
+
+class TimeInForce(str, Enum):
+    GTC = "GTC"
+    IOC = "IOC"
+    FOK = "FOK"
+    GTX = "GTX"  # Post-Only LIMIT on Binance USD-M Futures
+
+
+class OrderStatus(str, Enum):
+    NEW = "NEW"
+    PARTIALLY_FILLED = "PARTIALLY_FILLED"
+    FILLED = "FILLED"
+    CANCELED = "CANCELED"
+    REJECTED = "REJECTED"
+    EXPIRED = "EXPIRED"
+    TRIGGERED = "TRIGGERED"
+
+
+class Regime(str, Enum):
+    TRENDING = "TRENDING"
+    RANGING = "RANGING"
+    VOLATILE = "VOLATILE"
+    ILLIQUID = "ILLIQUID"
+
+
+class ApprovalStatus(str, Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    EXPIRED = "EXPIRED"
+    EXECUTED = "EXECUTED"
+    FAILED_RISK_RECHECK = "FAILED_RISK_RECHECK"
+
+
+class AlertSeverity(str, Enum):
+    INFO = "INFO"
+    WARN = "WARN"
+    CRITICAL = "CRITICAL"
+
+
+class Language(str, Enum):
+    EN = "en"
+    SI = "si"
+
+
+class RejectionCode(str, Enum):
+    KILL_SWITCH_ACTIVE = "KILL_SWITCH_ACTIVE"
+    DAILY_LOSS_LIMIT = "DAILY_LOSS_LIMIT"
+    MAX_DRAWDOWN_STOP = "MAX_DRAWDOWN_STOP"
+    REGIME_ILLIQUID = "REGIME_ILLIQUID"
+    MTF_CONFLICT = "MTF_CONFLICT"
+    LOW_CONSENSUS = "LOW_CONSENSUS"
+    INSUFFICIENT_EDGE = "INSUFFICIENT_EDGE"
+    ANOMALY_BLACK_SWAN = "ANOMALY_BLACK_SWAN"
+    SYMBOL_NOT_ALLOWED = "SYMBOL_NOT_ALLOWED"
+    SYMBOL_DISABLED_SLIPPAGE = "SYMBOL_DISABLED_SLIPPAGE"
+    MAX_POSITIONS_REACHED = "MAX_POSITIONS_REACHED"
+    MAX_NET_EXPOSURE = "MAX_NET_EXPOSURE"
+    CORRELATION_CLUSTER_CAP = "CORRELATION_CLUSTER_CAP"
+    LIQUIDATION_GUARD = "LIQUIDATION_GUARD"
+    MARGIN_RATIO_HIGH = "MARGIN_RATIO_HIGH"
+    CLOCK_DRIFT_EXCEEDED = "CLOCK_DRIFT_EXCEEDED"
+    STALE_MARKET_DATA = "STALE_MARKET_DATA"
+    EXCHANGE_OUTAGE = "EXCHANGE_OUTAGE"
+    INVALID_ORDER_FILTER = "INVALID_ORDER_FILTER"
+    NO_PYRAMID_AGAINST_TREND = "NO_PYRAMID_AGAINST_TREND"
+    SCALE_IN_NOT_IN_PROFIT = "SCALE_IN_NOT_IN_PROFIT"
+    ENTRIES_PAUSED_RECOVERY = "ENTRIES_PAUSED_RECOVERY"
+    APPROVAL_EXPIRED = "APPROVAL_EXPIRED"
+    USER_REJECTED = "USER_REJECTED"

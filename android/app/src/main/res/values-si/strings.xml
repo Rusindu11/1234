@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI Futures Trader</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">උපකරණ පුවරුව</string>
+    <string name="nav_approvals">අනුමැති</string>
+    <string name="nav_trades">ගනුදෙනු</string>
+    <string name="nav_reviews">සමාලෝචන</string>
+    <string name="nav_agents">AI නියෝජිතයන්</string>
+    <string name="nav_market">වෙළඳපොළ</string>
+    <string name="nav_risk">අවදානම</string>
+    <string name="nav_backtest">පසු-පරීක්ෂණ</string>
+    <string name="nav_logs">ලොග් සටහන්</string>
+    <string name="nav_emergency">හදිසි පාලනය</string>
+    <string name="nav_settings">සැකසුම්</string>
+
+    <!-- Auth & Security -->
+    <string name="login_title">ක්‍රියාකරු පිවිසුම</string>
+    <string name="login_username">පරිශීලක නාමය</string>
+    <string name="login_password">මුරපදය</string>
+    <string name="login_totp">2FA TOTP කේතය</string>
+    <string name="login_submit">පිවිසෙන්න</string>
+    <string name="session_expired">මිනිත්තු 15ක අක්‍රියතාවයෙන් පසු සැසිය කල් ඉකුත් විය. කරුණාකර නැවත පිවිසෙන්න.</string>
+    <string name="security_rooted_blocked">Root කළ උපාංග හෝ එමියුලේටර් මත LIVE මාදිලිය අවහිර කර ඇත.</string>
+    <string name="biometric_title">ඉහළ අවදානම් ක්‍රියාව තහවුරු කරන්න</string>
+    <string name="biometric_subtitle">ඉදිරියට යාමට ඇඟිලි සලකුණු හෝ උපාංග PIN භාවිතා කරන්න.</string>
+
+    <!-- Dashboard -->
+    <string name="dash_equity">ගිණුම් ශේෂය (Equity)</string>
+    <string name="dash_daily_pnl">දෛනික ලාභ/අලාභ</string>
+    <string name="dash_mode">වෙළඳ මාදිලිය</string>
+    <string name="dash_exec_mode">ක්‍රියාත්මක කිරීමේ මාදිලිය</string>
+    <string name="dash_kill_switch_on">හදිසි නැවතුම (KILL SWITCH) සක්‍රියයි</string>
+    <string name="dash_kill_switch_off">හදිසි නැවතුම සූදානම් (සාමාන්‍යයි)</string>
+    <string name="dash_open_positions">විවෘත ස්ථාන</string>
+    <string name="dash_no_positions">විවෘත ස්ථාන කිසිවක් නැත</string>
+    <string name="dash_entry_sl_tp">පිවිසුම: %1$s | SL: %2$s | TP: %3$s</string>
+    <string name="dash_ws_connected">සජීවී දත්ත සම්බන්ධයි</string>
+    <string name="dash_ws_reconnecting">නැවත සම්බන්ධ වෙමින් පවතී…</string>
+
+    <!-- Approvals -->
+    <string name="approvals_title">අනුමැතිය බලාපොරොත්තු වන සංඥා</string>
+    <string name="approvals_empty">අනුමැතිය සඳහා සංඥා කිසිවක් නැත.</string>
+    <string name="approvals_countdown">තත්පර %1$d කින් කල් ඉකුත් වේ</string>
+    <string name="approvals_risk_label">අවදානම: %1$s USDT | විශ්වාසය: %2$s</string>
+    <string name="approvals_approve">අනුමත කරන්න</string>
+    <string name="approvals_reject">ප්‍රතික්ෂේප කරන්න</string>
+    <string name="approvals_stats_title">අතින් අනුමත vs ස්වයංක්‍රීය ප්‍රතිඵල</string>
+
+    <!-- Trades & Export -->
+    <string name="trades_title">අවසන් කළ ගනුදෙනු</string>
+    <string name="trades_export_csv">SHA-256 අත්සන් කළ CSV බාගන්න</string>
+    <string name="trades_export_done">SHA-256 තහවුරු කිරීම සමඟ නිර්යාත කරන ලදී</string>
+    <string name="trades_empty">තවම අවසන් කළ ගනුදෙනු නැත.</string>
+
+    <!-- Reviews & Weekly Report -->
+    <string name="reviews_title">පසු-ගනුදෙනු සමාලෝචන සහ සතිපතා වාර්තාව</string>
+    <string name="weekly_report_title">සතිපතා කාර්ය සාධන වාර්තාව</string>
+    <string name="weekly_sharpe">Sharpe අනුපාතය</string>
+    <string name="weekly_pf">ලාභ සාධකය</string>
+    <string name="weekly_win_rate">ජයග්‍රහණ අනුපාතය</string>
+    <string name="weekly_drawdown">උපරිම පසුබෑම</string>
+    <string name="weekly_suggestions">පරාමිති සමාලෝචන යෝජනා (උපදෙස් පමණි)</string>
+    <string name="review_went_right">නිවැරදිව සිදු වූ දේ</string>
+    <string name="review_went_wrong">වැරදි ලෙස සිදු වූ දේ</string>
+
+    <!-- AI Agents -->
+    <string name="agents_title">AI නියෝජිතයන් සහ බර තැබීම්</string>
+    <string name="agents_weight">බර: %1$s | ජයග්‍රහණ: %2$s</string>
+    <string name="agents_suspend">අත්හිටුවන්න</string>
+    <string name="agents_resume">නැවත අරඹන්න</string>
+    <string name="agents_boost">බර +10% වැඩි කරන්න</string>
+    <string name="agents_active">සක්‍රියයි</string>
+    <string name="agents_suspended">අත්හිටුවා ඇත</string>
+
+    <!-- Market / Microstructure -->
+    <string name="market_title">වෙළඳපොළ සහ ක්ෂුද්‍ර ව්‍යුහය</string>
+    <string name="market_obi">ඇණවුම් පොත් අසමතුලිතතාවය</string>
+    <string name="market_vpin">VPIN අවදානම</string>
+    <string name="market_spread">පරතරය (bps)</string>
+    <string name="market_funding_z">Funding Z-අගය</string>
+    <string name="market_oi_delta">OI වෙනස</string>
+
+    <!-- Risk & Config -->
+    <string name="risk_title">අවදානම් සීමාවන් සහ සැකසුම්</string>
+    <string name="risk_capital">අපේක්ෂිත ප්‍රාග්ධනය (USDT)</string>
+    <string name="risk_leverage">උපරිම Leverage (දැඩි සීමාව 5x)</string>
+    <string name="risk_per_trade">එක් ගනුදෙනුවක අවදානම %% (උපරිම 1%%)</string>
+    <string name="risk_daily_loss">දෛනික අලාභ සීමාව %%</string>
+    <string name="risk_max_dd">උපරිම පසුබෑම් සීමාව %%</string>
+    <string name="risk_save">වෙනස්කම් සුරකින්න (2FA)</string>
+    <string name="risk_rollback">පෙර අනුවාදයට ආපසු යන්න</string>
+    <string name="risk_history">සැකසුම් විගණන ඉතිහාසය</string>
+
+    <!-- Backtest -->
+    <string name="backtest_title">පසු-පරීක්ෂණ ධාවකය</string>
+    <string name="backtest_run">පසු-පරීක්ෂණය අරඹන්න</string>
+    <string name="backtest_running">පරීක්ෂණය ධාවනය වෙමින් පවතී…</string>
+    <string name="backtest_results">පසු-පරීක්ෂණ ප්‍රතිඵල</string>
+
+    <!-- Logs -->
+    <string name="logs_title">ප්‍රතික්ෂේප කිරීම්, අනතුරු ඇඟවීම් සහ විගණන සටහන්</string>
+    <string name="logs_audit_valid">Hash-දාම විගණන සටහන: තහවුරුයි</string>
+    <string name="logs_audit_invalid">විගණන සටහන: වෙනස් කිරීමක් හඳුනාගැනුණි</string>
+    <string name="logs_rejections">ප්‍රතික්ෂේප කළ සංඥා</string>
+    <string name="logs_alerts">මෑත අනතුරු ඇඟවීම්</string>
+
+    <!-- Emergency Panel -->
+    <string name="emergency_title">හදිසි පාලන පුවරුව</string>
+    <string name="emergency_warning">ඕනෑම බොත්තමක් තත්පර 5ක් අඛණ්ඩව ඔබාගෙන සිටින්න, ඉන්පසු ඇඟිලි සලකුණු/PIN + 2FA තහවුරු කරන්න.</string>
+    <string name="emergency_hold_progress">ඔබාගෙන සිටින්න… %1$d%%</string>
+    <string name="emergency_cancel_all">සියලු ඇණවුම් අවලංගු කරන්න</string>
+    <string name="emergency_flatten_all">සියලු ස්ථාන වසා දමන්න</string>
+    <string name="emergency_kill_switch">හදිසි නැවතුම (KILL SWITCH) ක්‍රියාත්මක කරන්න</string>
+    <string name="emergency_rearm">අතින් නැවත සක්‍රිය කරන්න (2FA)</string>
+
+    <!-- Settings, Go-Live & Updates -->
+    <string name="settings_title">සැකසුම්, Go-Live දොරටුව සහ යාවත්කාලීන</string>
+    <string name="settings_language">යෙදුම් භාෂාව</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_si">සිංහල (Sinhala)</string>
+    <string name="settings_golive_title">Go-Live දොරටු තත්ත්වය</string>
+    <string name="settings_golive_locked">LIVE අගුළු දමා ඇත — සියලු පරීක්ෂණ සම්පූර්ණ කරන්න</string>
+    <string name="settings_golive_unlocked">LIVE විවෘතයි (මුල් දින 14 තුළ 10%% ප්‍රාග්ධන සීමාව)</string>
+    <string name="settings_update_check">අත්සන් කළ APK යාවත්කාලීන පරීක්ෂා කරන්න</string>
+    <string name="settings_update_ready">යාවත්කාලීනය v%1$s තහවුරුයි (SHA-256 OK). ස්ථාපනය කිරීමට තට්ටු කරන්න.</string>
+    <string name="settings_update_none">යෙදුම යාවත්කාලීනයි (v%1$s).</string>
+    <string name="settings_logout">ඉවත් වන්න</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_info">වෙළඳ තොරතුරු</string>
+    <string name="notif_channel_warn">වෙළඳ අනතුරු ඇඟවීම්</string>
+    <string name="notif_channel_critical">ඉතා වැදගත් හදිසි ඇඟවීම්</string>
+</resources>

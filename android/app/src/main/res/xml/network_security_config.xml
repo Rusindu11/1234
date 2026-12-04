@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">trader.yourdomain.com</domain>
+        <pin-set expiration="2028-01-01">
+            <pin digest="SHA-256">REPLACE_WITH_YOUR_PRIMARY_TLS_SPKI_PIN_BASE64=</pin>
+            <pin digest="SHA-256">REPLACE_WITH_YOUR_BACKUP_TLS_SPKI_PIN_BASE64=</pin>
+        </pin-set>
+    </domain-config>
+</network-security-config>

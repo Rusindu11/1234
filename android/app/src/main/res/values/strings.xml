@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI Futures Trader</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_approvals">Approvals</string>
+    <string name="nav_trades">Trades</string>
+    <string name="nav_reviews">Reviews</string>
+    <string name="nav_agents">AI Agents</string>
+    <string name="nav_market">Market</string>
+    <string name="nav_risk">Risk</string>
+    <string name="nav_backtest">Backtest</string>
+    <string name="nav_logs">Logs</string>
+    <string name="nav_emergency">Emergency</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Auth & Security -->
+    <string name="login_title">Operator Sign In</string>
+    <string name="login_username">Username</string>
+    <string name="login_password">Password</string>
+    <string name="login_totp">2FA TOTP Code</string>
+    <string name="login_submit">Sign In</string>
+    <string name="session_expired">Session expired after 15 minutes of inactivity. Please sign in again.</string>
+    <string name="security_rooted_blocked">LIVE mode is blocked on rooted devices or emulators.</string>
+    <string name="biometric_title">Confirm High-Risk Action</string>
+    <string name="biometric_subtitle">Verify with biometrics or device PIN to continue.</string>
+
+    <!-- Dashboard -->
+    <string name="dash_equity">Account Equity</string>
+    <string name="dash_daily_pnl">Daily PnL</string>
+    <string name="dash_mode">Trading Mode</string>
+    <string name="dash_exec_mode">Execution Mode</string>
+    <string name="dash_kill_switch_on">KILL SWITCH ACTIVE</string>
+    <string name="dash_kill_switch_off">Kill Switch Armed (Normal)</string>
+    <string name="dash_open_positions">Open Positions</string>
+    <string name="dash_no_positions">No open positions</string>
+    <string name="dash_entry_sl_tp">Entry: %1$s | SL: %2$s | TP: %3$s</string>
+    <string name="dash_ws_connected">Live Stream Connected</string>
+    <string name="dash_ws_reconnecting">Reconnecting &amp; Resyncing…</string>
+
+    <!-- Approvals -->
+    <string name="approvals_title">Pending Signal Approvals</string>
+    <string name="approvals_empty">No pending signals awaiting approval.</string>
+    <string name="approvals_countdown">Expires in %1$ds</string>
+    <string name="approvals_risk_label">Risk: %1$s USDT | Confidence: %2$s</string>
+    <string name="approvals_approve">Approve</string>
+    <string name="approvals_reject">Reject</string>
+    <string name="approvals_stats_title">Override vs Auto Statistics</string>
+
+    <!-- Trades & Export -->
+    <string name="trades_title">Closed Trades</string>
+    <string name="trades_export_csv">Export Signed CSV</string>
+    <string name="trades_export_done">Exported with SHA-256 verification</string>
+    <string name="trades_empty">No closed trades yet.</string>
+
+    <!-- Reviews & Weekly Report -->
+    <string name="reviews_title">Post-Trade Reviews &amp; Weekly Report</string>
+    <string name="weekly_report_title">Weekly Performance Report</string>
+    <string name="weekly_sharpe">Sharpe</string>
+    <string name="weekly_pf">Profit Factor</string>
+    <string name="weekly_win_rate">Win Rate</string>
+    <string name="weekly_drawdown">Max Drawdown</string>
+    <string name="weekly_suggestions">Parameter Review Suggestions (Advisory Only)</string>
+    <string name="review_went_right">What went right</string>
+    <string name="review_went_wrong">What went wrong</string>
+
+    <!-- AI Agents -->
+    <string name="agents_title">AI Agents &amp; Weights</string>
+    <string name="agents_weight">Weight: %1$s | Win Rate: %2$s</string>
+    <string name="agents_suspend">Suspend</string>
+    <string name="agents_resume">Resume</string>
+    <string name="agents_boost">Boost +10%</string>
+    <string name="agents_active">ACTIVE</string>
+    <string name="agents_suspended">SUSPENDED</string>
+
+    <!-- Market / Microstructure -->
+    <string name="market_title">Market &amp; Microstructure</string>
+    <string name="market_obi">Order-Book Imbalance</string>
+    <string name="market_vpin">VPIN Toxicity</string>
+    <string name="market_spread">Spread (bps)</string>
+    <string name="market_funding_z">Funding Z-Score</string>
+    <string name="market_oi_delta">OI Delta</string>
+
+    <!-- Risk & Config -->
+    <string name="risk_title">Risk Limits &amp; Audited Config</string>
+    <string name="risk_capital">Intended Capital (USDT)</string>
+    <string name="risk_leverage">Leverage Cap (Hard Max 5x)</string>
+    <string name="risk_per_trade">Risk per Trade %% (Hard Max 1%%)</string>
+    <string name="risk_daily_loss">Daily Loss Limit %%</string>
+    <string name="risk_max_dd">Max Drawdown %%</string>
+    <string name="risk_save">Save Changes (2FA)</string>
+    <string name="risk_rollback">Rollback to Previous Version</string>
+    <string name="risk_history">Config Audit History</string>
+
+    <!-- Backtest -->
+    <string name="backtest_title">Backtest Runner</string>
+    <string name="backtest_run">Run Backtest</string>
+    <string name="backtest_running">Running simulation…</string>
+    <string name="backtest_results">Backtest Metrics</string>
+
+    <!-- Logs -->
+    <string name="logs_title">Rejections, Alerts &amp; Audit Chain</string>
+    <string name="logs_audit_valid">Hash-Chained Audit Log: VERIFIED</string>
+    <string name="logs_audit_invalid">Hash-Chained Audit Log: TAMPER DETECTED</string>
+    <string name="logs_rejections">Signal Rejections</string>
+    <string name="logs_alerts">Recent Alerts</string>
+
+    <!-- Emergency Panel -->
+    <string name="emergency_title">Emergency Control Panel</string>
+    <string name="emergency_warning">Hold any button continuously for 5 seconds, then verify with Biometric/PIN + 2FA.</string>
+    <string name="emergency_hold_progress">Holding… %1$d%%</string>
+    <string name="emergency_cancel_all">CANCEL ALL ORDERS</string>
+    <string name="emergency_flatten_all">FLATTEN ALL POSITIONS</string>
+    <string name="emergency_kill_switch">ENGAGE KILL SWITCH</string>
+    <string name="emergency_rearm">Manual Re-Arm (2FA)</string>
+
+    <!-- Settings, Go-Live & Updates -->
+    <string name="settings_title">Settings, Go-Live Gate &amp; Updates</string>
+    <string name="settings_language">App Language</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_si">සිංහල (Sinhala)</string>
+    <string name="settings_golive_title">Go-Live Gate Status</string>
+    <string name="settings_golive_locked">LIVE LOCKED — Complete all gate checks</string>
+    <string name="settings_golive_unlocked">LIVE UNLOCKED (10%% Ramp Cap First 14 Days)</string>
+    <string name="settings_update_check">Check for Signed APK Update</string>
+    <string name="settings_update_ready">Update v%1$s verified (SHA-256 OK). Tap to install.</string>
+    <string name="settings_update_none">App is up to date (v%1$s).</string>
+    <string name="settings_logout">Sign Out</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_info">Trading Info</string>
+    <string name="notif_channel_warn">Trading Warnings</string>
+    <string name="notif_channel_critical">CRITICAL Trading Alerts</string>
+</resources>

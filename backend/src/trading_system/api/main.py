@@ -1,0 +1,589 @@
+"""FastAPI Backend: JWT+Refresh Rotation, TOTP 2FA, WebSocket Push, Approval Flow, Go-Live Gate, Emergency & APK Update."""
+
+from __future__ import annotations
+
+import asyncio
+import math
+from pathlib import Path
+from typing import Any
+
+import jwt
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, PlainTextResponse
+from pydantic import BaseModel, Field
+
+from trading_system.api.state import AppState
+from trading_system.backtest.engine import BacktestEngine
+from trading_system.config import Settings
+from trading_system.domain.enums import AlertSeverity, ExecutionMode, TradingMode
+from trading_system.domain.models import Candle
+from trading_system.logging_setup import configure_logging, set_correlation_id
+from trading_system.review.tax_export import export_trades_signed
+from trading_system.security.auth import totp_provisioning_uri, verify_password, verify_totp
+
+configure_logging()
+
+
+# --- Request Schemas ---
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+    totp_code: str
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+class ModeSwitchRequest(BaseModel):
+    trading_mode: TradingMode | None = None
+    execution_mode: ExecutionMode | None = None
+    totp_code: str | None = None
+    api_key_permissions_verified: bool = False
+
+
+class ApprovalActionRequest(BaseModel):
+    note: str = ""
+
+
+class ConfigUpdateRequest(BaseModel):
+    updates: dict[str, Any]
+    reason: str = "Operator config update"
+    totp_code: str
+
+
+class ConfigRollbackRequest(BaseModel):
+    target_version: int
+    reason: str = "Operator rollback"
+    totp_code: str
+
+
+class KeyRotateRequest(BaseModel):
+    role: str = Field(pattern="^(trading|readonly|testnet)$")
+    api_key: str = Field(min_length=16)
+    api_secret: str = Field(min_length=16)
+    totp_code: str
+
+
+class AgentOverrideRequest(BaseModel):
+    suspended: bool | None = None
+    boost: float | None = Field(default=None, ge=0.1, le=2.0)
+
+
+class EmergencyRequest(BaseModel):
+    symbol: str | None = None
+    reason: str = "Emergency action from app"
+    totp_code: str
+
+
+class GoLiveEvidenceRequest(BaseModel):
+    updates: dict[str, Any]
+
+
+class GoLiveUnlockRequest(BaseModel):
+    confirmation_phrase: str
+    totp_code: str
+
+
+class BacktestRunRequest(BaseModel):
+    symbol: str = "ETHUSDT"
+    bars: int = Field(default=150, ge=50, le=2000)
+    initial_equity: float = Field(default=10_000.0, gt=0)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    state = AppState(settings=settings)
+    app = FastAPI(
+        title="AI USD-M Futures Trading System API",
+        version="1.0.0",
+        description="Production 24/7 AI Futures Trading Backend (Paper, Testnet, Go-Live Gated Live).",
+    )
+    app.state.ctx = state
+
+    origins = [o.strip() for o in state.settings.allowed_origins.split(",") if o.strip()]
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.middleware("http")
+    async def security_and_rate_limit_middleware(request: Request, call_next):
+        set_correlation_id(request.headers.get("X-Correlation-ID"))
+
+        # Enforce HTTPS when configured (reverse proxy sets X-Forwarded-Proto)
+        if state.settings.require_https:
+            proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+            if proto != "https" and request.url.path not in ("/health", "/metrics"):
+                return PlainTextResponse("HTTPS required", status_code=403)
+
+        client_ip = request.client.host if request.client else "unknown"
+        if not state.rate_limiter.allow(client_ip):
+            return PlainTextResponse("Rate limit exceeded", status_code=429)
+
+        response: Response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
+        return response
+
+    # --- Auth Dependencies ---
+
+    def get_current_user(authorization: str | None = Header(default=None)) -> str:
+        if not authorization or not authorization.lower().startswith("bearer "):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
+        token = authorization.split(" ", 1)[1].strip()
+        try:
+            payload = state.token_manager.verify_access_token(token)
+            return str(payload["sub"])
+        except jwt.InvalidTokenError as exc:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    def require_2fa(totp_code: str | None) -> None:
+        if not totp_code or not verify_totp(state.admin_totp_secret, totp_code):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or missing 2FA TOTP code")
+
+    # --- Health & Metrics ---
+
+    @app.get("/health")
+    async def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "mode": state.engine.account.mode.value,
+            "execution_mode": state.engine.account.execution_mode.value,
+            "ws_connections": state.ws_hub.connection_count,
+        }
+
+    @app.get("/metrics")
+    async def metrics() -> Response:
+        return Response(content=state.engine.metrics.render_prometheus(), media_type="text/plain; version=0.0.4")
+
+    # --- Auth & 2FA ---
+
+    @app.post("/api/v1/auth/login")
+    async def login(body: LoginRequest) -> dict[str, Any]:
+        if body.username != state.admin_username or not verify_password(body.password, state.admin_password_hash):
+            state.audit_log.append(body.username, "LOGIN_FAILED", "auth", {"reason": "bad_credentials"})
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
+        if not verify_totp(state.admin_totp_secret, body.totp_code):
+            state.audit_log.append(body.username, "LOGIN_FAILED", "auth", {"reason": "bad_totp"})
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid 2FA code")
+        tokens = state.token_manager.issue_token_pair(body.username)
+        state.audit_log.append(body.username, "LOGIN_SUCCESS", "auth", {})
+        return tokens
+
+    @app.post("/api/v1/auth/refresh")
+    async def refresh_token(body: RefreshRequest) -> dict[str, Any]:
+        try:
+            return state.token_manager.rotate_refresh_token(body.refresh_token)
+        except jwt.InvalidTokenError as exc:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    @app.get("/api/v1/auth/totp-uri")
+    async def get_totp_uri(user: str = Depends(get_current_user)) -> dict[str, str]:
+        return {"provisioning_uri": totp_provisioning_uri(state.admin_totp_secret, user)}
+
+    # --- Dashboard & Mode Control ---
+
+    @app.get("/api/v1/dashboard")
+    async def dashboard(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        return state.engine.snapshot()
+
+    @app.post("/api/v1/mode")
+    async def switch_mode(body: ModeSwitchRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        cfg = state.config_manager.current
+        gate_status = state.engine.golive_gate.status(
+            intended_capital_usdt=cfg.intended_capital_usdt,
+            daily_loss_limit_pct=cfg.daily_loss_limit_pct,
+        )
+
+        if body.trading_mode == TradingMode.LIVE:
+            require_2fa(body.totp_code)
+            if not gate_status.unlocked:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail={"error": "Go-Live Gate locked", "failed_checks": gate_status.failed_checks},
+                )
+            if not body.api_key_permissions_verified and not state.engine.golive_gate.evidence.api_key_check_passed:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Binance API key permission check (no withdrawals, IP whitelist) must pass before LIVE",
+                )
+
+        if body.execution_mode == ExecutionMode.AUTO:
+            require_2fa(body.totp_code)
+            if not gate_status.unlocked:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="AUTO mode requires Go-Live Gate unlock + explicit 2FA",
+                )
+
+        if body.trading_mode is not None:
+            state.engine.account.mode = body.trading_mode
+        if body.execution_mode is not None:
+            state.engine.account.execution_mode = body.execution_mode
+
+        state.audit_log.append(
+            user,
+            "MODE_SWITCHED",
+            "engine",
+            {
+                "trading_mode": state.engine.account.mode.value,
+                "execution_mode": state.engine.account.execution_mode.value,
+            },
+        )
+        await state.ws_hub.broadcast("mode_updated", state.engine.snapshot())
+        return {
+            "trading_mode": state.engine.account.mode.value,
+            "execution_mode": state.engine.account.execution_mode.value,
+        }
+
+    # --- Approvals (Section 6) ---
+
+    @app.get("/api/v1/approvals")
+    async def list_approvals(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        return {
+            "pending": [a.model_dump(mode="json") for a in state.engine.approval_queue.list_pending()],
+            "history": [a.model_dump(mode="json") for a in state.engine.approval_queue.list_all(50)],
+            "override_stats": state.engine.approval_queue.override_stats(state.engine.closed_trades),
+        }
+
+    @app.post("/api/v1/approvals/{approval_id}/approve")
+    async def approve_signal(approval_id: str, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        try:
+            res = await state.engine.approve_pending_signal(approval_id, actor=user)
+            await state.ws_hub.broadcast("approval_updated", res.model_dump(mode="json"))
+            return res.model_dump(mode="json")
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/v1/approvals/{approval_id}/reject")
+    async def reject_signal(
+        approval_id: str,
+        body: ApprovalActionRequest,
+        user: str = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        try:
+            res = state.engine.approval_queue.reject(approval_id, actor=user, note=body.note or "User rejected")
+            state.audit_log.append(user, "APPROVAL_REJECTED", approval_id, {"note": res.decision_note})
+            await state.ws_hub.broadcast("approval_updated", res.model_dump(mode="json"))
+            return res.model_dump(mode="json")
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # --- Trades, Reviews, Weekly Reports, Tax Export ---
+
+    @app.get("/api/v1/trades")
+    async def list_trades(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        return {
+            "trades": [t.model_dump(mode="json") for t in state.engine.closed_trades[-200:]],
+            "reviews": {k: v.model_dump(mode="json") for k, v in state.engine.reviews.items()},
+        }
+
+    @app.get("/api/v1/reports/weekly")
+    async def weekly_report(period_days: int = 7, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        report = state.engine.generate_weekly_report(period_days=max(1, min(90, period_days)))
+        return report.model_dump(mode="json")
+
+    @app.post("/api/v1/trades/export")
+    async def export_trades(fmt: str = "csv", user: str = Depends(get_current_user)) -> dict[str, Any]:
+        export_dir = Path("./exports")
+        try:
+            meta = export_trades_signed(state.engine.closed_trades, export_dir, fmt=fmt)
+            state.audit_log.append(user, "TRADES_EXPORTED", meta["file_path"], {"sha256": meta["sha256"], "fmt": fmt})
+            return meta
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # --- AI Agents & Market Microstructure ---
+
+    @app.get("/api/v1/agents")
+    async def list_agents(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        agents_out = {}
+        for name, h in state.engine.meta_controller.health.items():
+            agents_out[name] = {
+                "name": name,
+                "active": h.is_active,
+                "base_weight": h.base_weight,
+                "operator_boost": h.operator_boost,
+                "effective_weight": h.effective_weight,
+                "rolling_win_rate": round(h.rolling_win_rate, 4),
+                "rolling_pnl": round(h.rolling_pnl, 4),
+                "suspended_by_breaker": h.suspended_by_breaker,
+                "suspended_by_operator": h.suspended_by_operator,
+                "suspension_reason": h.suspension_reason,
+            }
+        return {"agents": agents_out, "shadow": state.engine.model_registry.shadow_summary()}
+
+    @app.post("/api/v1/agents/{agent_name}/override")
+    async def override_agent(
+        agent_name: str,
+        body: AgentOverrideRequest,
+        user: str = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        if agent_name not in state.engine.meta_controller.health:
+            raise HTTPException(status_code=404, detail=f"Unknown agent {agent_name}")
+        h = state.engine.meta_controller.set_operator_override(
+            agent_name, suspended=body.suspended, boost=body.boost
+        )
+        state.audit_log.append(
+            user,
+            "AGENT_OVERRIDE",
+            agent_name,
+            {"suspended": body.suspended, "boost": body.boost},
+        )
+        return {"agent": agent_name, "active": h.is_active, "effective_weight": h.effective_weight}
+
+    @app.get("/api/v1/market")
+    async def market_microstructure(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        return {
+            sym: {
+                "close": f.close,
+                "atr": f.atr,
+                "rsi": f.rsi,
+                "adx": f.adx,
+                "order_book_imbalance": f.order_book_imbalance,
+                "agg_trade_imbalance": f.agg_trade_imbalance,
+                "vpin": f.vpin,
+                "spread_bps": f.spread_bps,
+                "funding_rate": f.funding_rate,
+                "funding_zscore": f.funding_zscore,
+                "oi_delta_pct": f.oi_delta_pct,
+                "long_short_ratio": f.long_short_ratio,
+            }
+            for sym, f in state.engine.latest_features.items()
+        }
+
+    # --- Audited Config & Key Rotation ---
+
+    @app.get("/api/v1/config")
+    async def get_config(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        return {
+            "version": state.config_manager.version,
+            "current": state.config_manager.current.model_dump(mode="json"),
+            "history": [r.model_dump(mode="json") for r in state.config_manager.history[-25:]],
+        }
+
+    @app.post("/api/v1/config")
+    async def update_config(body: ConfigUpdateRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        require_2fa(body.totp_code)
+        try:
+            rev = state.config_manager.update(
+                body.updates,
+                changed_by=user,
+                reason=body.reason,
+                trading_mode=state.engine.account.mode,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        if rev.is_major_change:
+            state.engine.golive_gate.invalidate(f"Major config change v{rev.version}: {body.reason}")
+            if state.engine.account.mode == TradingMode.LIVE:
+                state.engine.account.mode = TradingMode.TESTNET
+
+        state.audit_log.append(user, "CONFIG_UPDATED", f"v{rev.version}", {"updates": body.updates, "major": rev.is_major_change})
+        await state.ws_hub.broadcast("config_updated", rev.model_dump(mode="json"))
+        return rev.model_dump(mode="json")
+
+    @app.post("/api/v1/config/rollback")
+    async def rollback_config(body: ConfigRollbackRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        require_2fa(body.totp_code)
+        try:
+            rev = state.config_manager.rollback(body.target_version, changed_by=user, reason=body.reason)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        state.engine.golive_gate.invalidate(f"Config rollback to v{body.target_version}")
+        state.audit_log.append(user, "CONFIG_ROLLBACK", f"v{rev.version}", {"target": body.target_version})
+        return rev.model_dump(mode="json")
+
+    @app.post("/api/v1/keys/rotate")
+    async def rotate_keys(body: KeyRotateRequest, user: str = Depends(get_current_user)) -> dict[str, str]:
+        require_2fa(body.totp_code)
+        return state.store_encrypted_key(body.role, body.api_key, body.api_secret, actor=user)
+
+    # --- Backtest Runner ---
+
+    @app.post("/api/v1/backtest/run")
+    async def run_backtest(body: BacktestRunRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        sym = body.symbol.upper()
+        t0 = 1_750_000_000_000
+        step_ms = 3_600_000
+        price = 3000.0 if sym == "ETHUSDT" else (65000.0 if sym == "BTCUSDT" else 150.0)
+        candles: list[Candle] = []
+        for i in range(body.bars):
+            drift = (price * 0.002) * math.sin(i / 10.0) + (price * 0.0005)
+            o = price
+            c = max(1.0, o + drift)
+            candles.append(
+                Candle(
+                    symbol=sym,
+                    interval="1h",
+                    open_time=t0 + i * step_ms,
+                    close_time=t0 + (i + 1) * step_ms - 1,
+                    open=o,
+                    high=max(o, c) * 1.004,
+                    low=min(o, c) * 0.996,
+                    close=c,
+                    volume=1000.0,
+                    is_closed=True,
+                )
+            )
+            price = c
+
+        cfg = state.config_manager.current
+        bt = BacktestEngine(exchange_info=state.exchange_info, config=cfg)
+
+        def producer(feat, _c):
+            return state.engine.meta_controller.evaluate(feat, cfg).signal
+
+        res = await bt.run(sym, candles, producer, initial_equity=body.initial_equity)
+        return {
+            "symbol": sym,
+            "bars": body.bars,
+            "initial_equity": res.initial_equity,
+            "final_equity": res.final_equity,
+            "total_return_pct": res.total_return_pct,
+            "sharpe_ratio": res.sharpe_ratio,
+            "profit_factor": res.profit_factor,
+            "max_drawdown_pct": res.max_drawdown_pct,
+            "win_rate": res.win_rate,
+            "total_trades": res.total_trades,
+            "total_fees_usdt": res.total_fees_usdt,
+            "total_funding_usdt": res.total_funding_usdt,
+        }
+
+    # --- Logs (Rejections, Alerts, Hash-Chained Audit Log) ---
+
+    @app.get("/api/v1/logs")
+    async def get_logs(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        valid, msg = state.audit_log.verify_chain()
+        return {
+            "rejections": [r.model_dump(mode="json") for r in state.engine.rejection_log[-100:]],
+            "alerts": [a.model_dump(mode="json") for a in state.engine.alerts.history[-100:]],
+            "audit_chain_valid": valid,
+            "audit_chain_message": msg,
+            "audit_entries": [e.model_dump(mode="json") for e in state.audit_log.list_entries(100)],
+        }
+
+    # --- Emergency Panel (2FA Protected) ---
+
+    @app.post("/api/v1/emergency/cancel-all")
+    async def emergency_cancel_all(body: EmergencyRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        require_2fa(body.totp_code)
+        count = await state.engine.executor.cancel_all_orders(body.symbol)
+        state.audit_log.append(user, "EMERGENCY_CANCEL_ALL", body.symbol or "ALL", {"canceled": count})
+        await state.engine.alerts.send(AlertSeverity.CRITICAL, "EMERGENCY CANCEL ALL", f"Triggered by {user}")
+        await state.ws_hub.broadcast("emergency", {"action": "CANCEL_ALL", "count": count})
+        return {"action": "CANCEL_ALL", "canceled_orders": count}
+
+    @app.post("/api/v1/emergency/flatten-all")
+    async def emergency_flatten_all(body: EmergencyRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        require_2fa(body.totp_code)
+        closed = await state.engine.executor.flatten_all(reason=body.reason)
+        for t in closed:
+            await state.engine.on_closed_trade(t)
+        state.audit_log.append(user, "EMERGENCY_FLATTEN_ALL", "ALL", {"closed_count": len(closed)})
+        await state.engine.alerts.send(AlertSeverity.CRITICAL, "EMERGENCY FLATTEN ALL", f"Closed {len(closed)} positions")
+        await state.ws_hub.broadcast("emergency", {"action": "FLATTEN_ALL", "closed": len(closed)})
+        return {"action": "FLATTEN_ALL", "closed_positions": len(closed)}
+
+    @app.post("/api/v1/emergency/kill-switch")
+    async def emergency_kill_switch(body: EmergencyRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        require_2fa(body.totp_code)
+        state.engine.kill_switch.trigger_manual(actor=user, reason=body.reason)
+        await state.engine.executor.cancel_all_orders()
+        state.audit_log.append(user, "EMERGENCY_KILL_SWITCH", "engine", {"reason": body.reason})
+        await state.engine.alerts.send(AlertSeverity.CRITICAL, "KILL SWITCH ENGAGED", f"By {user}: {body.reason}")
+        await state.ws_hub.broadcast("emergency", {"action": "KILL_SWITCH", "active": True})
+        return {"action": "KILL_SWITCH", "active": True}
+
+    @app.post("/api/v1/emergency/rearm")
+    async def emergency_rearm(body: EmergencyRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        require_2fa(body.totp_code)
+        state.engine.kill_switch.manual_rearm(actor=user)
+        state.audit_log.append(user, "KILL_SWITCH_REARMED", "engine", {"reason": body.reason})
+        await state.ws_hub.broadcast("emergency", {"action": "REARM", "active": False})
+        return {"action": "REARM", "active": False}
+
+    # --- Go-Live Gate (Section 9) ---
+
+    @app.get("/api/v1/golive/status")
+    async def golive_status(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        cfg = state.config_manager.current
+        st = state.engine.golive_gate.status(
+            intended_capital_usdt=cfg.intended_capital_usdt,
+            daily_loss_limit_pct=cfg.daily_loss_limit_pct,
+        )
+        return st.model_dump(mode="json")
+
+    @app.post("/api/v1/golive/evidence")
+    async def golive_update_evidence(body: GoLiveEvidenceRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        ev = state.engine.golive_gate.update_evidence(body.updates)
+        state.audit_log.append(user, "GOLIVE_EVIDENCE_UPDATED", "golive", body.updates)
+        return ev.model_dump(mode="json")
+
+    @app.post("/api/v1/golive/unlock")
+    async def golive_unlock(body: GoLiveUnlockRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        require_2fa(body.totp_code)
+        state.engine.golive_gate.update_evidence({"confirmation_phrase": body.confirmation_phrase})
+        cfg = state.config_manager.current
+        st = state.engine.golive_gate.attempt_unlock(daily_loss_limit_pct=cfg.daily_loss_limit_pct)
+        state.audit_log.append(user, "GOLIVE_UNLOCK_ATTEMPT", "golive", {"unlocked": st.unlocked, "failed": st.failed_checks})
+        if not st.unlocked:
+            raise HTTPException(status_code=403, detail=st.model_dump(mode="json"))
+        return st.model_dump(mode="json")
+
+    # --- Signed APK Distribution & Update Check ---
+
+    @app.get("/api/v1/apk/latest")
+    async def apk_latest(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        return state.get_apk_manifest()
+
+    @app.get("/api/v1/apk/download/{filename}")
+    async def apk_download(filename: str, user: str = Depends(get_current_user)) -> FileResponse:
+        safe_name = Path(filename).name
+        target = state.apk_dir / safe_name
+        if not target.exists() or target.suffix != ".apk":
+            raise HTTPException(status_code=404, detail="APK not found")
+        return FileResponse(target, media_type="application/vnd.android.package-archive", filename=safe_name)
+
+    # --- Real-Time WebSocket (Snapshot + Delta + Events + 15s Heartbeat + Auto-Resync) ---
+
+    @app.websocket("/ws/stream")
+    async def ws_stream(ws: WebSocket, token: str = "") -> None:
+        try:
+            state.token_manager.verify_access_token(token)
+        except Exception:
+            await ws.close(code=4401)
+            return
+
+        await state.ws_hub.connect(ws, state.engine.snapshot())
+        try:
+            while True:
+                try:
+                    raw = await asyncio.wait_for(ws.receive_json(), timeout=state.ws_hub.heartbeat_seconds)
+                    if isinstance(raw, dict) and raw.get("type") == "resync":
+                        await ws.send_json({"type": "snapshot", "data": state.engine.snapshot()})
+                    elif isinstance(raw, dict) and raw.get("type") == "pong":
+                        continue
+                except asyncio.TimeoutError:
+                    await state.ws_hub.send_heartbeat(ws)
+        except WebSocketDisconnect:
+            await state.ws_hub.disconnect(ws)
+        except Exception:
+            await state.ws_hub.disconnect(ws)
+
+    return app
+
+
+app = create_app()
