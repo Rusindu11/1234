@@ -116,7 +116,14 @@
     <string name="emergency_rearm">Manual Re-Arm (2FA)</string>
 
     <!-- Settings, Go-Live & Updates -->
-    <string name="settings_title">Settings, Go-Live Gate &amp; Updates</string>
+    <string name="settings_title">Settings, Trading Mode &amp; Updates</string>
+    <string name="settings_mode_switch_title">Trading Mode (Paper / Testnet / Real LIVE)</string>
+    <string name="settings_mode_paper">PAPER</string>
+    <string name="settings_mode_testnet">TESTNET</string>
+    <string name="settings_mode_live">LIVE (REAL)</string>
+    <string name="settings_exec_manual">MANUAL APPROVAL</string>
+    <string name="settings_exec_auto">AUTO (2FA + Gate)</string>
+    <string name="settings_mode_switched">Switched to %1$s</string>
     <string name="settings_language">App Language</string>
     <string name="settings_lang_en">English</string>
     <string name="settings_lang_si">සිංහල (Sinhala)</string>

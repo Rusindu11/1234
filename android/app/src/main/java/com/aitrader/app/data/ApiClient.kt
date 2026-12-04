@@ -32,6 +32,9 @@ interface TraderBackendApi {
     @GET("/api/v1/dashboard")
     suspend fun dashboard(): Response<DashboardSnapshotDto>
 
+    @POST("/api/v1/mode")
+    suspend fun switchMode(@Body body: Map<String, Any?>): Response<Map<String, Any>>
+
     @GET("/api/v1/approvals")
     suspend fun approvals(): Response<Map<String, Any>>
 

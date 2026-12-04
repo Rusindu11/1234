@@ -113,17 +113,19 @@ class BinanceFuturesClient:
         signed: bool = False,
         weight: int = 1,
         is_order: bool = False,
+        base_url_override: str | None = None,
     ) -> Any:
         await self.rate_limiter.acquire(weight=weight, is_order=is_order)
         headers: dict[str, str] = {}
         if self._api_key:
             headers["X-MBX-APIKEY"] = self._api_key
 
-        url = path
+        host = (base_url_override or self.base_url).rstrip("/")
+        url = f"{host}{path}"
         req_params = dict(params or {})
         if signed:
             query = self._sign_params(req_params)
-            url = f"{path}?{query}"
+            url = f"{host}{path}?{query}"
             req_params = None
 
         try:
@@ -279,8 +281,16 @@ class BinanceFuturesClient:
         return await self._request("GET", "/fapi/v3/account", {}, signed=True, weight=5)
 
     async def check_api_key_permissions(self) -> dict[str, Any]:
-        """Verify API key safety for LIVE: withdrawal OFF, IP whitelist ON, futures ON."""
-        data = await self._request("GET", "/sapi/v1/account/apiRestrictions", {}, signed=True, weight=1)
+        """Verify API key safety for LIVE via https://api.binance.com/sapi/v1/account/apiRestrictions."""
+        sapi_host = "https://api.binance.com" if self.mode == TradingMode.LIVE else self.base_url
+        data = await self._request(
+            "GET",
+            "/sapi/v1/account/apiRestrictions",
+            {},
+            signed=True,
+            weight=1,
+            base_url_override=sapi_host,
+        )
         withdraw_on = bool(data.get("enableWithdrawals", True))
         ip_restricted = bool(data.get("ipRestrict", False))
         futures_on = bool(data.get("enableFutures", False))

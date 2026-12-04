@@ -257,7 +257,37 @@ private fun TraderAppRoot(
                             )
                         }
                     )
-                    "settings" -> SettingsScreen(snapshot, api, onLogout)
+                    "settings" -> SettingsScreen(
+                        snapshot = snapshot,
+                        api = api,
+                        onRequestLiveMode = { totpCode, onDone ->
+                            SecurityGuard.requireBiometricOrPin(
+                                activity = activity,
+                                onSuccess = {
+                                    scope.launch {
+                                        val resp = api.switchMode(
+                                            mapOf("trading_mode" to "LIVE", "totp_code" to totpCode)
+                                        )
+                                        wsManager.requestResync()
+                                        onDone(if (resp.isSuccessful) "LIVE" else "HTTP ${resp.code()}")
+                                    }
+                                },
+                                onError = { onDone(it) }
+                            )
+                        },
+                        onSwitchMode = { tMode, eMode, totpCode, onDone ->
+                            scope.launch {
+                                val payload = mutableMapOf<String, Any?>()
+                                if (tMode != null) payload["trading_mode"] = tMode
+                                if (eMode != null) payload["execution_mode"] = eMode
+                                if (!totpCode.isNullOrBlank()) payload["totp_code"] = totpCode
+                                val resp = api.switchMode(payload)
+                                wsManager.requestResync()
+                                onDone(if (resp.isSuccessful) (tMode ?: eMode ?: "OK") else "HTTP ${resp.code()}")
+                            }
+                        },
+                        onLogout = onLogout
+                    )
                 }
             }
         }

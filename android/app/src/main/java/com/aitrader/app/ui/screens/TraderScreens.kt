@@ -256,74 +256,140 @@ fun GenericDataScreen(
 fun SettingsScreen(
     snapshot: DashboardSnapshotDto,
     api: TraderBackendApi,
+    onRequestLiveMode: (totpCode: String, onDone: (String) -> Unit) -> Unit,
+    onSwitchMode: (tradingMode: String?, execMode: String?, totpCode: String?, onDone: (String) -> Unit) -> Unit,
     onLogout: () -> Unit
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var updateStatus by remember { mutableStateOf("") }
+    var modeStatus by remember { mutableStateOf("") }
+    var totpCode by remember { mutableStateOf("") }
     val updater = remember { ApkUpdater(ctx, api) }
 
-    Column(
+    LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall)
+        item { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall) }
 
-        Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { LocaleManager.applyLanguage(ctx, "en") }) {
-                Text(stringResource(R.string.settings_lang_en))
-            }
-            OutlinedButton(onClick = { LocaleManager.applyLanguage(ctx, "si") }) {
-                Text(stringResource(R.string.settings_lang_si))
-            }
-        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.settings_mode_switch_title), style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(
+                        value = totpCode,
+                        onValueChange = { totpCode = it },
+                        label = { Text(stringResource(R.string.login_totp)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { onSwitchMode("PAPER", null, null) { modeStatus = it } },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(stringResource(R.string.settings_mode_paper)) }
+                        OutlinedButton(
+                            onClick = { onSwitchMode("TESTNET", null, null) { modeStatus = it } },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(stringResource(R.string.settings_mode_testnet)) }
+                    }
+                    Button(
+                        onClick = {
+                            if (!SecurityGuard.isLiveModePermitted()) {
+                                modeStatus = ctx.getString(R.string.security_rooted_blocked)
+                            } else {
+                                onRequestLiveMode(totpCode) { modeStatus = it }
+                            }
+                        },
+                        enabled = snapshot.goLiveGate.unlocked && SecurityGuard.isLiveModePermitted(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(stringResource(R.string.settings_mode_live)) }
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.settings_golive_title), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text = if (snapshot.goLiveGate.unlocked) {
-                        stringResource(R.string.settings_golive_unlocked)
-                    } else {
-                        stringResource(R.string.settings_golive_locked)
-                    },
-                    color = if (snapshot.goLiveGate.unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                )
-            }
-        }
-
-        Button(
-            onClick = {
-                scope.launch {
-                    when (val res = updater.checkAndDownload()) {
-                        is ApkUpdater.UpdateResult.UpToDate -> {
-                            updateStatus = ctx.getString(R.string.settings_update_none, BuildConfig.VERSION_NAME)
-                        }
-                        is ApkUpdater.UpdateResult.ReadyToInstall -> {
-                            updateStatus = ctx.getString(R.string.settings_update_ready, res.version)
-                            updater.launchInstallIntent(res.apkFile)
-                        }
-                        is ApkUpdater.UpdateResult.Failed -> {
-                            updateStatus = res.reason
-                        }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { onSwitchMode(null, "MANUAL_APPROVAL", null) { modeStatus = it } },
+                            modifier = Modifier.weight(1f)
+                        ) { Text(stringResource(R.string.settings_exec_manual)) }
+                        OutlinedButton(
+                            onClick = { onSwitchMode(null, "AUTO", totpCode) { modeStatus = it } },
+                            enabled = snapshot.goLiveGate.unlocked,
+                            modifier = Modifier.weight(1f)
+                        ) { Text(stringResource(R.string.settings_exec_auto)) }
+                    }
+                    if (modeStatus.isNotBlank()) {
+                        Text(modeStatus, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.settings_update_check))
-        }
-        if (updateStatus.isNotBlank()) {
-            Text(updateStatus, style = MaterialTheme.typography.bodySmall)
+            }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.settings_logout))
+        item {
+            Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = { LocaleManager.applyLanguage(ctx, "en") }) {
+                    Text(stringResource(R.string.settings_lang_en))
+                }
+                OutlinedButton(onClick = { LocaleManager.applyLanguage(ctx, "si") }) {
+                    Text(stringResource(R.string.settings_lang_si))
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.settings_golive_title), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = if (snapshot.goLiveGate.unlocked) {
+                            stringResource(R.string.settings_golive_unlocked)
+                        } else {
+                            stringResource(R.string.settings_golive_locked)
+                        },
+                        color = if (snapshot.goLiveGate.unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        }
+
+        item {
+            Button(
+                onClick = {
+                    scope.launch {
+                        when (val res = updater.checkAndDownload()) {
+                            is ApkUpdater.UpdateResult.UpToDate -> {
+                                updateStatus = ctx.getString(R.string.settings_update_none, BuildConfig.VERSION_NAME)
+                            }
+                            is ApkUpdater.UpdateResult.ReadyToInstall -> {
+                                updateStatus = ctx.getString(R.string.settings_update_ready, res.version)
+                                updater.launchInstallIntent(res.apkFile)
+                            }
+                            is ApkUpdater.UpdateResult.Failed -> {
+                                updateStatus = res.reason
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.settings_update_check))
+            }
+            if (updateStatus.isNotBlank()) {
+                Text(updateStatus, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.settings_logout))
+            }
         }
     }
 }

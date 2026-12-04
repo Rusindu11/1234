@@ -94,8 +94,8 @@ class BacktestRunRequest(BaseModel):
     initial_equity: float = Field(default=10_000.0, gt=0)
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    state = AppState(settings=settings)
+def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
+    state = AppState(settings=settings, http_client=http_client)
     app = FastAPI(
         title="AI USD-M Futures Trading System API",
         version="1.0.0",
@@ -223,8 +223,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     detail="AUTO mode requires Go-Live Gate unlock + explicit 2FA",
                 )
 
+        switch_info: dict[str, Any] = {"executor": type(state.engine.executor).__name__}
         if body.trading_mode is not None:
-            state.engine.account.mode = body.trading_mode
+            try:
+                switch_info = await state.switch_trading_mode(
+                    body.trading_mode,
+                    verify_live_permissions=(body.trading_mode == TradingMode.LIVE),
+                )
+            except PermissionError as exc:
+                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
         if body.execution_mode is not None:
             state.engine.account.execution_mode = body.execution_mode
 
@@ -235,12 +245,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             {
                 "trading_mode": state.engine.account.mode.value,
                 "execution_mode": state.engine.account.execution_mode.value,
+                "executor": switch_info.get("executor"),
             },
         )
         await state.ws_hub.broadcast("mode_updated", state.engine.snapshot())
         return {
             "trading_mode": state.engine.account.mode.value,
             "execution_mode": state.engine.account.execution_mode.value,
+            "executor": switch_info.get("executor"),
+            "ramp_cap_active": gate_status.ramp_cap_active if state.engine.account.mode == TradingMode.LIVE else False,
+            "effective_live_capital_cap_usdt": (
+                gate_status.effective_live_capital_cap_usdt if state.engine.account.mode == TradingMode.LIVE else None
+            ),
         }
 
     # --- Approvals (Section 6) ---

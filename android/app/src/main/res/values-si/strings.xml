@@ -116,7 +116,14 @@
     <string name="emergency_rearm">අතින් නැවත සක්‍රිය කරන්න (2FA)</string>
 
     <!-- Settings, Go-Live & Updates -->
-    <string name="settings_title">සැකසුම්, Go-Live දොරටුව සහ යාවත්කාලීන</string>
+    <string name="settings_title">සැකසුම්, වෙළඳ මාදිලිය සහ යාවත්කාලීන</string>
+    <string name="settings_mode_switch_title">වෙළඳ මාදිලිය (Paper / Testnet / ඇත්ත LIVE)</string>
+    <string name="settings_mode_paper">PAPER</string>
+    <string name="settings_mode_testnet">TESTNET</string>
+    <string name="settings_mode_live">LIVE (ඇත්ත සල්ලි)</string>
+    <string name="settings_exec_manual">අතින් අනුමත</string>
+    <string name="settings_exec_auto">ස්වයංක්‍රීය (2FA + දොරටුව)</string>
+    <string name="settings_mode_switched">%1$s මාදිලියට මාරු විය</string>
     <string name="settings_language">යෙදුම් භාෂාව</string>
     <string name="settings_lang_en">English</string>
     <string name="settings_lang_si">සිංහල (Sinhala)</string>
