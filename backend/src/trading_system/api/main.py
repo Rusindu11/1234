@@ -10,14 +10,15 @@ from typing import Any
 import jwt
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
+from trading_system.api.preview_ui import PREVIEW_HTML
 from trading_system.api.state import AppState
 from trading_system.backtest.engine import BacktestEngine
 from trading_system.config import Settings
-from trading_system.domain.enums import AlertSeverity, ExecutionMode, TradingMode
-from trading_system.domain.models import Candle
+from trading_system.domain.enums import AlertSeverity, ExecutionMode, Regime, SignalDirection, TradingMode
+from trading_system.domain.models import AgentVote, Candle, TradeSignal
 from trading_system.logging_setup import configure_logging, set_correlation_id
 from trading_system.review.tax_export import export_trades_signed
 from trading_system.security.auth import totp_provisioning_uri, verify_password, verify_totp
@@ -128,8 +129,9 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
 
         response: Response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["X-Frame-Options"] = "DENY"
-        response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
+        if state.settings.require_https:
+            response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
         return response
 
     # --- Auth Dependencies ---
@@ -148,7 +150,67 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
         if not totp_code or not verify_totp(state.admin_totp_secret, totp_code):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or missing 2FA TOTP code")
 
-    # --- Health & Metrics ---
+    # --- Preview Console, Health & Metrics ---
+
+    @app.get("/", response_class=HTMLResponse)
+    async def root_console() -> HTMLResponse:
+        return HTMLResponse(content=PREVIEW_HTML)
+
+    @app.get("/api/v1/demo/preview-totp")
+    async def demo_preview_totp() -> dict[str, str]:
+        """Dev/Paper preview convenience endpoint. Strictly disabled when REQUIRE_HTTPS=true or mode != PAPER."""
+        if state.settings.require_https or state.engine.account.mode != TradingMode.PAPER:
+            raise HTTPException(status_code=403, detail="Preview TOTP helper disabled outside dev PAPER mode")
+        import pyotp
+
+        return {"totp_code": pyotp.TOTP(state.admin_totp_secret).now()}
+
+    @app.post("/api/v1/demo/simulate-signal")
+    async def demo_simulate_signal(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        """Enqueue a realistic Paper-mode signal into MANUAL_APPROVAL queue for operator testing."""
+        if state.engine.account.mode != TradingMode.PAPER:
+            raise HTTPException(status_code=403, detail="Simulated signals are only allowed in PAPER mode")
+        import uuid
+        from decimal import Decimal
+
+        cfg = state.config_manager.current
+        sym = "ETHUSDT" if "ETHUSDT" in cfg.symbol_allowlist else cfg.symbol_allowlist[0]
+        entry = 3000.0 if sym == "ETHUSDT" else (65000.0 if sym == "BTCUSDT" else 150.0)
+        atr = entry * 0.01
+        sig = TradeSignal(
+            signal_id=f"paper_{uuid.uuid4().hex[:10]}",
+            symbol=sym,
+            direction=SignalDirection.LONG,
+            entry_price=entry,
+            stop_loss=round(entry - cfg.atr_stop_multiplier * atr, 2),
+            take_profit=round(entry + cfg.atr_stop_multiplier * atr * 2.5, 2),
+            atr=atr,
+            confidence=0.81,
+            expected_edge_bps=46.0,
+            estimated_cost_bps=11.0,
+            regime=Regime.TRENDING,
+            agent_votes=[
+                AgentVote(agent_name="trend", direction=SignalDirection.LONG, confidence=0.84, calibrated_confidence=0.82, reason="1h/15m bullish EMA alignment (ADX=31)"),
+                AgentVote(agent_name="scalping", direction=SignalDirection.LONG, confidence=0.79, calibrated_confidence=0.78, reason="Positive order-book imbalance & aggTrade buy flow"),
+                AgentVote(agent_name="mean_reversion", direction=SignalDirection.NEUTRAL, confidence=0.30, calibrated_confidence=0.0, reason="Funding neutral"),
+            ],
+        )
+        risk_dec = state.engine.risk_manager.evaluate_entry(
+            sig, state.engine.account, state.engine.positions, cfg
+        )
+        qty = risk_dec.quantity if risk_dec.approved else Decimal("0.010")
+        risk_usdt = risk_dec.risk_usdt if risk_dec.approved else 5.0
+        notional = risk_dec.notional_usdt if risk_dec.approved else float(qty) * entry
+        pending = state.engine.approval_queue.enqueue(
+            signal=sig,
+            proposed_qty=qty,
+            risk_usdt=risk_usdt,
+            notional_usdt=notional,
+            leverage=cfg.leverage_cap,
+            timeout_seconds=cfg.approval_timeout_seconds,
+        )
+        await state.ws_hub.broadcast("approval_pending", pending.model_dump(mode="json"))
+        return pending.model_dump(mode="json")
 
     @app.get("/health")
     async def health() -> dict[str, Any]:
