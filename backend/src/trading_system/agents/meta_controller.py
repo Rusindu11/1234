@@ -11,6 +11,7 @@ from typing import Any
 from trading_system.agents.base import BaseAgent
 from trading_system.agents.mean_reversion import MeanReversionAgent
 from trading_system.agents.ml_quant import MLQuantAgent
+from trading_system.agents.news_sentiment import NewsSentimentAgent
 from trading_system.agents.regime import AnomalyAgent, RLSizingAgent, RegimeAgent
 from trading_system.agents.scalping import ScalpingAgent
 from trading_system.agents.trend import TrendAgent
@@ -72,6 +73,7 @@ class MetaController:
         scalping_agent: BaseAgent | None = None,
         mean_reversion_agent: BaseAgent | None = None,
         ml_agent: MLQuantAgent | None = None,
+        news_agent: NewsSentimentAgent | None = None,
         regime_agent: RegimeAgent | None = None,
         anomaly_agent: AnomalyAgent | None = None,
         rl_sizing_agent: RLSizingAgent | None = None,
@@ -86,6 +88,7 @@ class MetaController:
         self.scalping_agent = scalping_agent or ScalpingAgent()
         self.mean_reversion_agent = mean_reversion_agent or MeanReversionAgent()
         self.ml_agent = ml_agent or MLQuantAgent()
+        self.news_agent = news_agent or NewsSentimentAgent()
         self.regime_agent = regime_agent or RegimeAgent()
         self.anomaly_agent = anomaly_agent or AnomalyAgent()
         self.rl_sizing_agent = rl_sizing_agent or RLSizingAgent(enabled=False)
@@ -102,6 +105,7 @@ class MetaController:
             "scalping": AgentHealth(name="scalping", base_weight=1.0),
             "mean_reversion": AgentHealth(name="mean_reversion", base_weight=0.9),
             "ml_quant": AgentHealth(name="ml_quant", base_weight=1.1),
+            "news_sentiment": AgentHealth(name="news_sentiment", base_weight=0.75),
         }
         self.rejection_log: list[RejectionLogEntry] = []
 
@@ -155,11 +159,22 @@ class MetaController:
         scalp_vote = self.scalping_agent.vote(features)
         mr_vote = self.mean_reversion_agent.vote(features)
         ml_vote = self.ml_agent.vote(features)
-        all_votes = [trend_vote, scalp_vote, mr_vote, ml_vote, regime_vote, anomaly_vote]
+        self.news_agent.set_clock_for_evaluation(ts)
+        news_vote = self.news_agent.vote(features)
+        all_votes = [trend_vote, scalp_vote, mr_vote, ml_vote, news_vote, regime_vote, anomaly_vote]
 
         if is_black_swan:
             rej = self._log_rejection(sym, RejectionCode.ANOMALY_BLACK_SWAN, anomaly_vote.reason)
             return MetaDecision(signal=None, regime=regime, black_swan_detected=True, rejection=rej, votes=all_votes)
+
+        if bool(news_vote.metadata.get("news_veto", False)):
+            rej = self._log_rejection(
+                sym,
+                RejectionCode.NEWS_MACRO_VETO,
+                str(news_vote.metadata.get("veto_reason", news_vote.reason)),
+                {"critical_sources": news_vote.metadata.get("critical_risk_sources", 0)},
+            )
+            return MetaDecision(signal=None, regime=regime, rejection=rej, votes=all_votes)
 
         if regime == Regime.ILLIQUID:
             rej = self._log_rejection(sym, RejectionCode.REGIME_ILLIQUID, regime_vote.reason)
@@ -181,11 +196,27 @@ class MetaController:
                 )
                 return MetaDecision(signal=None, regime=regime, rejection=rej, votes=all_votes)
 
-        # 3. Weighted voting across active directional agents (rule-based + calibrated ML)
+        # 3. Weighted voting across active directional agents (rule-based + calibrated ML + news sentiment)
+        # Safety invariant: news_sentiment alone can NEVER initiate a trade without market/ML confirmation.
+        core_directional = [
+            v
+            for v in (trend_vote, scalp_vote, mr_vote, ml_vote)
+            if (self.health.get(v.agent_name).effective_weight if self.health.get(v.agent_name) else 1.0) > 0.0
+            and not v.failed
+            and v.direction != SignalDirection.NEUTRAL
+        ]
+        if not core_directional:
+            rej = self._log_rejection(
+                sym,
+                RejectionCode.LOW_CONSENSUS,
+                "All core market/ML agents voted NEUTRAL (news alone cannot open trades)",
+            )
+            return MetaDecision(signal=None, regime=regime, rejection=rej, votes=all_votes)
+
         long_score = 0.0
         short_score = 0.0
         total_weight = 0.0
-        for v in (trend_vote, scalp_vote, mr_vote, ml_vote):
+        for v in (trend_vote, scalp_vote, mr_vote, ml_vote, news_vote):
             h = self.health.get(v.agent_name)
             w = h.effective_weight if h else 1.0
             if w <= 0.0 or v.failed or v.direction == SignalDirection.NEUTRAL:
@@ -245,10 +276,11 @@ class MetaController:
             )
             return MetaDecision(signal=None, regime=regime, rejection=rej, votes=all_votes)
 
-        # 5. Regime sizing multiplier: RANGING = half size (0.5x), VOLATILE = 0.7x, TRENDING = 1.0x
+        # 5. Regime + News caution sizing multiplier: RANGING = half size (0.5x), VOLATILE = 0.7x, TRENDING = 1.0x
         size_mult = 0.5 if regime == Regime.RANGING else (0.7 if regime == Regime.VOLATILE else 1.0)
+        news_penalty = float(news_vote.metadata.get("size_penalty", 1.0))
         rl_mult = self.rl_sizing_agent.propose_size_multiplier(features, consensus_conf)
-        final_size_mult = min(1.0, size_mult * rl_mult)
+        final_size_mult = min(1.0, size_mult * news_penalty * rl_mult)
 
         signal = TradeSignal(
             signal_id=f"sig_{uuid.uuid4().hex[:12]}",

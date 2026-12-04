@@ -171,6 +171,12 @@ class AppState:
             broadcast_fn=self.ws_hub.broadcast,
         )
 
+        # Configure News & Macro Feed Aggregator from Settings
+        rss_list = [u.strip() for u in self.settings.news_rss_feeds.split(",") if u.strip()]
+        news_agg = self.engine.meta_controller.news_agent.aggregator
+        news_agg.rss_feeds = rss_list
+        news_agg.cryptopanic_token = self.settings.cryptopanic_api_token
+
         # APK release storage
         self.apk_dir = Path(self.settings.apk_storage_dir)
         self.apk_signing_cert_sha256 = self.settings.apk_signing_cert_sha256

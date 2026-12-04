@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -88,6 +89,23 @@ class MLTrainRequest(BaseModel):
 class MLModelActionRequest(BaseModel):
     version: str = Field(min_length=1, max_length=64)
     totp_code: str
+
+
+class NewsIngestRequest(BaseModel):
+    source: str = Field(min_length=1, max_length=80)
+    title: str = Field(min_length=3, max_length=400)
+    url: str = ""
+    symbols: list[str] | None = None
+    bullish_votes: int = Field(default=0, ge=0)
+    bearish_votes: int = Field(default=0, ge=0)
+
+
+class MacroEventCreateRequest(BaseModel):
+    title: str = Field(min_length=2, max_length=120)
+    scheduled_at: datetime
+    impact: str = Field(default="HIGH", pattern="^(HIGH|MEDIUM)$")
+    blackout_before_min: int = Field(default=15, ge=0, le=120)
+    blackout_after_min: int = Field(default=15, ge=0, le=120)
 
 
 class EmergencyRequest(BaseModel):
@@ -577,6 +595,80 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
         state.engine.golive_gate.invalidate(f"ML model rolled back to: {body.version}")
         state.audit_log.append(user, "ML_MODEL_ROLLBACK", mv.model_id, {"sha256": mv.artifact_sha256[:16]})
         return {"model_id": mv.model_id, "role": mv.role, "sha256": mv.artifact_sha256}
+
+    # --- Market News, Sentiment & Macro Event Shield ---
+
+    @app.get("/api/v1/news")
+    async def get_news_overview(
+        symbol: str | None = None,
+        user: str = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        agg = state.engine.meta_controller.news_agent.aggregator
+        now = datetime.now(timezone.utc)
+        symbols = [symbol.upper()] if symbol else list(state.config_manager.current.symbol_allowlist)
+        snapshots = {sym: agg.snapshot_for_symbol(sym, now=now).to_dict() for sym in symbols}
+        active_blackout = agg.active_macro_blackout(now)
+        return {
+            "agent": "news_sentiment",
+            "active_macro_blackout": active_blackout.to_dict() if active_blackout else None,
+            "macro_events": [ev.to_dict() for ev in agg.list_macro_events()],
+            "snapshots": snapshots,
+            "recent_items": [it.to_dict() for it in agg.recent_items(symbol=symbol, limit=30)],
+            "last_poll_at": agg.last_poll_at.isoformat() if agg.last_poll_at else None,
+            "last_poll_error": agg.last_poll_error,
+        }
+
+    @app.post("/api/v1/news/ingest")
+    async def ingest_news_item(
+        body: NewsIngestRequest,
+        user: str = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        agg = state.engine.meta_controller.news_agent.aggregator
+        item = agg.ingest_headline(
+            source=body.source,
+            title=body.title,
+            url=body.url,
+            symbols=body.symbols,
+            bullish_votes=body.bullish_votes,
+            bearish_votes=body.bearish_votes,
+        )
+        state.audit_log.append(
+            user,
+            "NEWS_INGESTED",
+            item.item_id,
+            {"source": item.source, "symbols": item.symbols, "critical": item.is_critical_risk},
+        )
+        if item.is_critical_risk:
+            await state.ws_hub.broadcast("news_critical_alert", item.to_dict())
+        return item.to_dict()
+
+    @app.post("/api/v1/news/macro-events")
+    async def add_macro_event(
+        body: MacroEventCreateRequest,
+        user: str = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        agg = state.engine.meta_controller.news_agent.aggregator
+        ev = agg.add_macro_event(
+            title=body.title,
+            scheduled_at=body.scheduled_at,
+            impact=body.impact,
+            blackout_before_min=body.blackout_before_min,
+            blackout_after_min=body.blackout_after_min,
+        )
+        state.audit_log.append(
+            user,
+            "MACRO_EVENT_SCHEDULED",
+            ev.event_id,
+            {"title": ev.title, "impact": ev.impact, "scheduled_at": ev.scheduled_at.isoformat()},
+        )
+        return ev.to_dict()
+
+    @app.post("/api/v1/news/poll")
+    async def poll_news_feeds(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        agg = state.engine.meta_controller.news_agent.aggregator
+        result = await agg.poll_external_feeds(http_client=state._http_client)
+        state.audit_log.append(user, "NEWS_POLL_TRIGGERED", "feeds", {"fetched": result["fetched"]})
+        return result
 
     @app.get("/api/v1/market")
     async def market_microstructure(user: str = Depends(get_current_user)) -> dict[str, Any]:

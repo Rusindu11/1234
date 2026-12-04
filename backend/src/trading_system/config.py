@@ -206,6 +206,11 @@ class Settings(BaseSettings):
     apk_storage_dir: str = "./apk_releases"
     apk_signing_cert_sha256: str = ""
 
+    news_poll_enabled: bool = False
+    news_poll_interval_seconds: int = 120
+    news_rss_feeds: str = "https://www.coindesk.com/arc/outboundfeeds/rss/,https://cointelegraph.com/rss"
+    cryptopanic_api_token: str = ""
+
     def to_runtime_config(self) -> RiskAndTradingConfig:
         symbols = [s.strip().upper() for s in self.symbol_allowlist.split(",") if s.strip()]
         return RiskAndTradingConfig(

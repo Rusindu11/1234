@@ -54,6 +54,10 @@ High-risk endpoints additionally require a valid **TOTP 2FA** code (`totp_code`)
 | `POST` | `/api/v1/ml/train` | Trains a calibrated Histogram-GBDT model using Triple-Barrier Labeling + Purged K-Fold (blocked in `LIVE` mode). Registers as `CHALLENGER` by default. |
 | `POST` | `/api/v1/ml/promote` | **2FA** — Promotes a registered ML model version to `CHAMPION`, hot-loads into `ml_quant`, and re-locks Go-Live Gate. |
 | `POST` | `/api/v1/ml/rollback` | **2FA** — Rolls back `ml_quant` to a prior version and re-locks Go-Live Gate. |
+| `GET` | `/api/v1/news` | Per-symbol news sentiment snapshots, critical risk alerts, and scheduled macro blackout events (FOMC/CPI/NFP). |
+| `POST` | `/api/v1/news/ingest` | Ingest and deterministically score a news headline (broadcasts WebSocket alert if critical shock detected). |
+| `POST` | `/api/v1/news/macro-events` | Schedule a high-impact macro blackout window (default ±15m around release). |
+| `POST` | `/api/v1/news/poll` | Trigger an on-demand poll of configured RSS feeds and optional CryptoPanic API. |
 | `GET` | `/api/v1/market` | Latest microstructure metrics per symbol (OBI, aggTrade flow, VPIN, spread bps, funding z-score, OI delta). |
 | `POST` | `/api/v1/backtest/run` | Runs the shared backtest engine on `{symbol, bars, initial_equity}` and returns performance metrics. |
 
