@@ -158,6 +158,8 @@ private fun TraderAppRoot(
         NavDest("trades", R.string.nav_trades),
         NavDest("reviews", R.string.nav_reviews),
         NavDest("agents", R.string.nav_agents),
+        NavDest("ml_models", R.string.nav_ml_models),
+        NavDest("news_shield", R.string.nav_news_shield),
         NavDest("market", R.string.nav_market),
         NavDest("risk", R.string.nav_risk),
         NavDest("backtest", R.string.nav_backtest),
@@ -218,6 +220,27 @@ private fun TraderAppRoot(
                     "agents" -> GenericDataScreen(
                         titleRes = R.string.agents_title,
                         loader = { api.agents().body().toString() }
+                    )
+                    "ml_models" -> GenericDataScreen(
+                        titleRes = R.string.ml_title,
+                        actionLabelRes = R.string.ml_train_paper,
+                        loader = { api.mlStatus().body().toString() },
+                        action = {
+                            api.trainMl(
+                                mapOf(
+                                    "symbol" to "ETHUSDT",
+                                    "version" to "app_${System.currentTimeMillis() / 1000}",
+                                    "use_paper_synthetic_if_empty" to true,
+                                    "promote_if_passed" to true
+                                )
+                            ).body().toString()
+                        }
+                    )
+                    "news_shield" -> GenericDataScreen(
+                        titleRes = R.string.news_title,
+                        actionLabelRes = R.string.news_poll_now,
+                        loader = { api.newsOverview().body().toString() },
+                        action = { api.pollNews().body().toString() }
                     )
                     "market" -> GenericDataScreen(
                         titleRes = R.string.market_title,

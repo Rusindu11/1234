@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -131,10 +132,45 @@ class BacktestRunRequest(BaseModel):
 
 def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
     state = AppState(settings=settings, http_client=http_client)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        await state.repo.init()
+        await state.repo.restore_runtime_state(
+            config_manager=state.config_manager,
+            audit_log=state.audit_log,
+            closed_trades=state.engine.closed_trades,
+        )
+
+        stop_bg = asyncio.Event()
+
+        async def _approval_sweep_bg() -> None:
+            while not stop_bg.is_set():
+                state.engine.approval_queue.sweep_expired()
+                try:
+                    await asyncio.wait_for(stop_bg.wait(), timeout=5.0)
+                except asyncio.TimeoutError:
+                    continue
+
+        bg_task = asyncio.create_task(_approval_sweep_bg())
+        try:
+            yield
+        finally:
+            stop_bg.set()
+            bg_task.cancel()
+            await asyncio.gather(bg_task, return_exceptions=True)
+            await state.repo.flush_runtime_state(
+                config_manager=state.config_manager,
+                audit_log=state.audit_log,
+                closed_trades=state.engine.closed_trades,
+            )
+            await state.repo.close()
+
     app = FastAPI(
         title="AI USD-M Futures Trading System API",
         version="1.0.0",
         description="Production 24/7 AI Futures Trading Backend (Paper, Testnet, Go-Live Gated Live).",
+        lifespan=lifespan,
     )
     app.state.ctx = state
 

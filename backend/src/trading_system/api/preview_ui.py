@@ -109,8 +109,27 @@ PREVIEW_HTML = """<!DOCTYPE html>
 
     <div class="grid" style="margin-top:16px;">
       <div class="card">
-        <h2 id="t_agents">AI Agents &amp; Weights</h2>
+        <h2 id="t_agents">AI Agents &amp; Weights (7 Agents)</h2>
         <div id="agentsList" class="sub">Loading...</div>
+      </div>
+      <div class="card">
+        <h2 id="t_ml_panel">ML Quant Model (Calibrated HistGBDT)</h2>
+        <div id="mlStatusBox" class="sub">No champion model loaded (abstain mode).</div>
+        <div class="row" style="margin-top:10px;">
+          <button class="green" onclick="trainPaperMl()" id="t_ml_train">Train Paper ML Model (5-Fold Purged)</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid" style="margin-top:16px;">
+      <div class="card">
+        <h2 id="t_news_panel">Market News &amp; Macro Blackout Shield</h2>
+        <div id="newsBanner" class="sub" style="margin-bottom:8px;">No active macro blackout.</div>
+        <div class="row" style="margin-bottom:10px;">
+          <button onclick="ingestDemoNews('bullish')" id="t_news_bull">+ Test Bullish News</button>
+          <button class="amber" onclick="scheduleDemoFomc()" id="t_news_fomc">+ Test FOMC Blackout</button>
+        </div>
+        <div id="newsList" class="sub">No recent headlines ingested.</div>
       </div>
       <div class="card">
         <h2 id="t_bt_out">Backtest / Weekly Report / Audit Chain</h2>
@@ -133,7 +152,12 @@ const I18N = {
     t_run_bt: "Run Backtest", t_refresh: "Refresh",
     t_approvals: "Pending Signal Approvals (60s Auto-Expire)",
     t_positions: "Open Positions (with Live SL/TP)",
-    t_agents: "AI Agents & Weights",
+    t_agents: "AI Agents & Weights (7 Agents)",
+    t_ml_panel: "ML Quant Model (Calibrated HistGBDT)",
+    t_ml_train: "Train Paper ML Model (5-Fold Purged)",
+    t_news_panel: "Market News & Macro Blackout Shield",
+    t_news_bull: "+ Test Bullish News",
+    t_news_fomc: "+ Test FOMC Blackout",
     t_bt_out: "Backtest / Weekly Report / Audit Chain",
     approve: "Approve", reject: "Reject"
   },
@@ -147,7 +171,12 @@ const I18N = {
     t_run_bt: "පසු-පරීක්ෂණය අරඹන්න", t_refresh: "යාවත්කාලීන කරන්න",
     t_approvals: "අනුමැතිය බලාපොරොත්තු වන සංඥා (තත්පර 60)",
     t_positions: "විවෘත ස්ථාන (SL/TP සමඟ)",
-    t_agents: "AI නියෝජිතයන් සහ බර",
+    t_agents: "AI නියෝජිතයන් සහ බර (7 Agents)",
+    t_ml_panel: "ML Quant ආකෘතිය (Calibrated HistGBDT)",
+    t_ml_train: "Paper ML ආකෘතිය පුහුණු කරන්න",
+    t_news_panel: "වෙළඳපොළ පුවත් සහ Macro Blackout ආරක්ෂාව",
+    t_news_bull: "+ ධනාත්මක පුවතක් පරීක්ෂා කරන්න",
+    t_news_fomc: "+ FOMC Blackout පරීක්ෂා කරන්න",
     t_bt_out: "පසු-පරීක්ෂණ / සතිපතා වාර්තාව / විගණන දාමය",
     approve: "අනුමත කරන්න", reject: "ප්‍රතික්ෂේප කරන්න"
   }
@@ -257,10 +286,61 @@ async function refreshAll() {
       </div>`).join("");
   }
 
+  const ml = await api("/api/v1/ml/status");
+  if (ml.ok) {
+    const ch = ml.data.champion;
+    const cl = ml.data.challenger;
+    document.getElementById("mlStatusBox").innerHTML = `
+      <div class="item">
+        <div><strong>Champion:</strong> ${ch ? `${ch.version} (${ch.symbol}) • OOS WinRate ${(ch.metrics.oos_win_rate*100).toFixed(1)}%` : "None (Abstain)"}</div>
+        <div class="sub">Challenger (Shadow): ${cl ? `${cl.version} • OOS Exp ${cl.metrics.oos_expectancy_bps} bps` : "None"}</div>
+        <div class="sub">Shadow Samples: ${ml.data.shadow.samples} | Agreement: ${(ml.data.shadow.agreement_rate*100).toFixed(0)}%</div>
+      </div>`;
+  }
+
+  const nw = await api("/api/v1/news");
+  if (nw.ok) {
+    const bo = nw.data.active_macro_blackout;
+    const nb = document.getElementById("newsBanner");
+    nb.innerHTML = bo
+      ? `<span class="badge b-warn">MACRO BLACKOUT ACTIVE: ${bo.title} (${bo.impact})</span>`
+      : `<span class="badge b-ok">NO ACTIVE MACRO BLACKOUT</span>`;
+    const items = nw.data.recent_items || [];
+    document.getElementById("newsList").innerHTML = !items.length
+      ? "<div class='sub'>No recent headlines ingested.</div>"
+      : items.slice(0, 5).map(it => `
+        <div class="item">
+          <div><strong>[${it.source}]</strong> ${it.title}</div>
+          <div class="sub">Symbols: ${it.symbols.join(", ")} | Sentiment: ${it.sentiment_score >= 0 ? "+" : ""}${it.sentiment_score.toFixed(2)} ${it.is_critical_risk ? "| CRITICAL RISK" : ""}</div>
+        </div>`).join("");
+  }
+
   const lg = await api("/api/v1/logs");
   if (lg.ok) {
     document.getElementById("auditBadge").textContent = (lg.data.audit_chain_valid ? "Audit Hash-Chain: VERIFIED — " : "AUDIT TAMPER — ") + lg.data.audit_chain_message;
   }
+}
+
+async function trainPaperMl() {
+  document.getElementById("actionMsg").textContent = "Training HistGBDT (5-Fold Purged)...";
+  const ver = "v" + Date.now().toString().slice(-4);
+  const r = await api("/api/v1/ml/train", {method:"POST", body: JSON.stringify({symbol:"ETHUSDT", version: ver, use_paper_synthetic_if_empty:true, promote_if_passed:true})});
+  document.getElementById("actionMsg").textContent = r.ok ? `Trained ${r.data.version} (${r.data.role})` : (r.data.detail || "ML train failed");
+  document.getElementById("outputBox").textContent = JSON.stringify(r.data, null, 2);
+  await refreshAll();
+}
+
+async function ingestDemoNews() {
+  const r = await api("/api/v1/news/ingest", {method:"POST", body: JSON.stringify({source:"CoinDesk", title:"Bitcoin Spot ETF Approved With Record Institutional Inflows"})});
+  document.getElementById("outputBox").textContent = JSON.stringify(r.data, null, 2);
+  await refreshAll();
+}
+
+async function scheduleDemoFomc() {
+  const in5m = new Date(Date.now() + 5 * 60 * 1000).toISOString();
+  const r = await api("/api/v1/news/macro-events", {method:"POST", body: JSON.stringify({title:"FOMC Interest Rate Decision", scheduled_at: in5m, impact:"HIGH"})});
+  document.getElementById("outputBox").textContent = JSON.stringify(r.data, null, 2);
+  await refreshAll();
 }
 
 async function simulateSignal() {

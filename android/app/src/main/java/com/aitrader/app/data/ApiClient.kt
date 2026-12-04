@@ -65,6 +65,24 @@ interface TraderBackendApi {
         @Body body: Map<String, Any?>
     ): Response<Map<String, Any>>
 
+    @GET("/api/v1/ml/status")
+    suspend fun mlStatus(): Response<Map<String, Any>>
+
+    @POST("/api/v1/ml/train")
+    suspend fun trainMl(@Body body: Map<String, Any>): Response<Map<String, Any>>
+
+    @POST("/api/v1/ml/promote")
+    suspend fun promoteMl(@Body body: Map<String, Any>): Response<Map<String, Any>>
+
+    @POST("/api/v1/ml/rollback")
+    suspend fun rollbackMl(@Body body: Map<String, Any>): Response<Map<String, Any>>
+
+    @GET("/api/v1/news")
+    suspend fun newsOverview(): Response<Map<String, Any>>
+
+    @POST("/api/v1/news/poll")
+    suspend fun pollNews(): Response<Map<String, Any>>
+
     @GET("/api/v1/market")
     suspend fun market(): Response<Map<String, Any>>
 

@@ -139,4 +139,12 @@
     <string name="notif_channel_info">Trading Info</string>
     <string name="notif_channel_warn">Trading Warnings</string>
     <string name="notif_channel_critical">CRITICAL Trading Alerts</string>
+
+    <!-- ML Quant & News Shield -->
+    <string name="nav_ml_models">ML Quant Models</string>
+    <string name="ml_title">ML Quant Model (Calibrated HistGBDT)</string>
+    <string name="ml_train_paper">Train Paper ML Model</string>
+    <string name="nav_news_shield">News &amp; Macro Shield</string>
+    <string name="news_title">Market News &amp; Macro Blackout Shield</string>
+    <string name="news_poll_now">Refresh News Feeds Now</string>
 </resources>

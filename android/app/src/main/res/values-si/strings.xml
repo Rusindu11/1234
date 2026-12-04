@@ -139,4 +139,12 @@
     <string name="notif_channel_info">වෙළඳ තොරතුරු</string>
     <string name="notif_channel_warn">වෙළඳ අනතුරු ඇඟවීම්</string>
     <string name="notif_channel_critical">ඉතා වැදගත් හදිසි ඇඟවීම්</string>
+
+    <!-- ML Quant & News Shield -->
+    <string name="nav_ml_models">ML Quant ආකෘති</string>
+    <string name="ml_title">ML Quant ආකෘතිය (Calibrated HistGBDT)</string>
+    <string name="ml_train_paper">Paper ML ආකෘතිය පුහුණු කරන්න</string>
+    <string name="nav_news_shield">පුවත් සහ Macro ආරක්ෂාව</string>
+    <string name="news_title">වෙළඳපොළ පුවත් සහ Macro Blackout ආරක්ෂාව</string>
+    <string name="news_poll_now">පුවත් දැන් යාවත්කාලීන කරන්න</string>
 </resources>

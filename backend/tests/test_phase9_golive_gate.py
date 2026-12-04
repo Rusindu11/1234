@@ -132,6 +132,7 @@ def test_end_to_end_paper_testnet_and_real_live_mode_switching(tmp_path) -> None
         master_encryption_key=generate_master_key(),
         intended_capital_usdt=500.0,
         apk_storage_dir=str(tmp_path / "apks"),
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'phase9.db'}",
     )
 
     mock_http = httpx.AsyncClient(transport=httpx.MockTransport(binance_handler))

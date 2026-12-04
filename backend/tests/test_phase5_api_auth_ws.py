@@ -28,6 +28,7 @@ def _make_test_app(tmp_path: Path):
         master_encryption_key=generate_master_key(),
         apk_storage_dir=str(tmp_path / "apks"),
         apk_signing_cert_sha256="abcdef1234567890",
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'phase5.db'}",
         require_https=False,
     )
     app = create_app(settings=settings)

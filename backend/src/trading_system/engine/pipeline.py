@@ -199,7 +199,7 @@ class TradingEngine:
             market_context=self.latest_contexts.get(sym),
         )
         self.latest_features[sym] = features
-        for name in ("trend", "scalping", "mean_reversion", "regime", "anomaly"):
+        for name in ("trend", "scalping", "mean_reversion", "ml_quant", "news_sentiment", "regime", "anomaly"):
             self.monitor.record_agent_heartbeat(name)
 
         # 4. Manage partial exits & ATR trailing stop on existing position

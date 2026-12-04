@@ -101,5 +101,8 @@ class AuditLog:
             prev = entry.entry_hash
         return True, f"Valid chain ({len(self._entries)} entries)"
 
+    def entries(self) -> list[AuditEntry]:
+        return list(self._entries)
+
     def list_entries(self, limit: int = 100) -> list[AuditEntry]:
         return list(self._entries[-limit:])

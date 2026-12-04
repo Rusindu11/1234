@@ -14,6 +14,7 @@ from trading_system.api.ws import WebSocketHub
 from trading_system.binance.client import BinanceFuturesClient
 from trading_system.binance.filters import ExchangeInfoCache
 from trading_system.config import ConfigManager, Settings
+from trading_system.db.repository import PersistenceRepository
 from trading_system.domain.enums import TradingMode
 from trading_system.domain.models import AccountState, Position
 from trading_system.engine.pipeline import TradingEngine
@@ -176,6 +177,9 @@ class AppState:
         news_agg = self.engine.meta_controller.news_agent.aggregator
         news_agg.rss_feeds = rss_list
         news_agg.cryptopanic_token = self.settings.cryptopanic_api_token
+
+        # Async DB Persistence Repository (PostgreSQL in Docker, SQLite in dev)
+        self.repo = PersistenceRepository(self.settings.database_url)
 
         # APK release storage
         self.apk_dir = Path(self.settings.apk_storage_dir)
