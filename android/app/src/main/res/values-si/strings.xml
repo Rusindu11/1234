@@ -70,7 +70,7 @@
     <string name="agents_weight">බර: %1$s | ජයග්‍රහණ: %2$s</string>
     <string name="agents_suspend">අත්හිටුවන්න</string>
     <string name="agents_resume">නැවත අරඹන්න</string>
-    <string name="agents_boost">බර +10% වැඩි කරන්න</string>
+    <string name="agents_boost" formatted="false">බර +10% වැඩි කරන්න</string>
     <string name="agents_active">සක්‍රියයි</string>
     <string name="agents_suspended">අත්හිටුවා ඇත</string>
 
@@ -86,9 +86,9 @@
     <string name="risk_title">අවදානම් සීමාවන් සහ සැකසුම්</string>
     <string name="risk_capital">අපේක්ෂිත ප්‍රාග්ධනය (USDT)</string>
     <string name="risk_leverage">උපරිම Leverage (දැඩි සීමාව 5x)</string>
-    <string name="risk_per_trade">එක් ගනුදෙනුවක අවදානම %% (උපරිම 1%%)</string>
-    <string name="risk_daily_loss">දෛනික අලාභ සීමාව %%</string>
-    <string name="risk_max_dd">උපරිම පසුබෑම් සීමාව %%</string>
+    <string name="risk_per_trade" formatted="false">එක් ගනුදෙනුවක අවදානම % (උපරිම 1%)</string>
+    <string name="risk_daily_loss" formatted="false">දෛනික අලාභ සීමාව %</string>
+    <string name="risk_max_dd" formatted="false">උපරිම පසුබෑම් සීමාව %</string>
     <string name="risk_save">වෙනස්කම් සුරකින්න (2FA)</string>
     <string name="risk_rollback">පෙර අනුවාදයට ආපසු යන්න</string>
     <string name="risk_history">සැකසුම් විගණන ඉතිහාසය</string>
@@ -129,7 +129,7 @@
     <string name="settings_lang_si">සිංහල (Sinhala)</string>
     <string name="settings_golive_title">Go-Live දොරටු තත්ත්වය</string>
     <string name="settings_golive_locked">LIVE අගුළු දමා ඇත — සියලු පරීක්ෂණ සම්පූර්ණ කරන්න</string>
-    <string name="settings_golive_unlocked">LIVE විවෘතයි (මුල් දින 14 තුළ 10%% ප්‍රාග්ධන සීමාව)</string>
+    <string name="settings_golive_unlocked" formatted="false">LIVE විවෘතයි (මුල් දින 14 තුළ 10% ප්‍රාග්ධන සීමාව)</string>
     <string name="settings_update_check">අත්සන් කළ APK යාවත්කාලීන පරීක්ෂා කරන්න</string>
     <string name="settings_update_ready">යාවත්කාලීනය v%1$s තහවුරුයි (SHA-256 OK). ස්ථාපනය කිරීමට තට්ටු කරන්න.</string>
     <string name="settings_update_none">යෙදුම යාවත්කාලීනයි (v%1$s).</string>

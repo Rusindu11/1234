@@ -70,7 +70,7 @@
     <string name="agents_weight">Weight: %1$s | Win Rate: %2$s</string>
     <string name="agents_suspend">Suspend</string>
     <string name="agents_resume">Resume</string>
-    <string name="agents_boost">Boost +10%</string>
+    <string name="agents_boost" formatted="false">Boost +10%</string>
     <string name="agents_active">ACTIVE</string>
     <string name="agents_suspended">SUSPENDED</string>
 
@@ -86,9 +86,9 @@
     <string name="risk_title">Risk Limits &amp; Audited Config</string>
     <string name="risk_capital">Intended Capital (USDT)</string>
     <string name="risk_leverage">Leverage Cap (Hard Max 5x)</string>
-    <string name="risk_per_trade">Risk per Trade %% (Hard Max 1%%)</string>
-    <string name="risk_daily_loss">Daily Loss Limit %%</string>
-    <string name="risk_max_dd">Max Drawdown %%</string>
+    <string name="risk_per_trade" formatted="false">Risk per Trade % (Hard Max 1%)</string>
+    <string name="risk_daily_loss" formatted="false">Daily Loss Limit %</string>
+    <string name="risk_max_dd" formatted="false">Max Drawdown %</string>
     <string name="risk_save">Save Changes (2FA)</string>
     <string name="risk_rollback">Rollback to Previous Version</string>
     <string name="risk_history">Config Audit History</string>
@@ -129,7 +129,7 @@
     <string name="settings_lang_si">සිංහල (Sinhala)</string>
     <string name="settings_golive_title">Go-Live Gate Status</string>
     <string name="settings_golive_locked">LIVE LOCKED — Complete all gate checks</string>
-    <string name="settings_golive_unlocked">LIVE UNLOCKED (10%% Ramp Cap First 14 Days)</string>
+    <string name="settings_golive_unlocked" formatted="false">LIVE UNLOCKED (10% Ramp Cap First 14 Days)</string>
     <string name="settings_update_check">Check for Signed APK Update</string>
     <string name="settings_update_ready">Update v%1$s verified (SHA-256 OK). Tap to install.</string>
     <string name="settings_update_none">App is up to date (v%1$s).</string>
