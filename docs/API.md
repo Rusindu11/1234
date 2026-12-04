@@ -50,6 +50,10 @@ High-risk endpoints additionally require a valid **TOTP 2FA** code (`totp_code`)
 | --- | --- | --- |
 | `GET` | `/api/v1/agents` | Agent health, rolling win rate, effective weight, circuit-breaker status, and Champion-Challenger shadow stats. |
 | `POST` | `/api/v1/agents/{agent_name}/override` | Operator suspend/resume or weight boost (`0.1` to `2.0`), audited. |
+| `GET` | `/api/v1/ml/status` | Loaded `ml_quant` (HistGBDT) Champion & Challenger versions, SHA-256, OOS walk-forward metrics, shadow agreement, and `model_changed_since_gate`. |
+| `POST` | `/api/v1/ml/train` | Trains a calibrated Histogram-GBDT model using Triple-Barrier Labeling + Purged K-Fold (blocked in `LIVE` mode). Registers as `CHALLENGER` by default. |
+| `POST` | `/api/v1/ml/promote` | **2FA** — Promotes a registered ML model version to `CHAMPION`, hot-loads into `ml_quant`, and re-locks Go-Live Gate. |
+| `POST` | `/api/v1/ml/rollback` | **2FA** — Rolls back `ml_quant` to a prior version and re-locks Go-Live Gate. |
 | `GET` | `/api/v1/market` | Latest microstructure metrics per symbol (OBI, aggTrade flow, VPIN, spread bps, funding z-score, OI delta). |
 | `POST` | `/api/v1/backtest/run` | Runs the shared backtest engine on `{symbol, bars, initial_equity}` and returns performance metrics. |
 

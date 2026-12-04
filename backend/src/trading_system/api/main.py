@@ -13,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
+from trading_system.agents.ml_quant import MLTrainingPipeline
 from trading_system.api.preview_ui import PREVIEW_HTML
 from trading_system.api.state import AppState
 from trading_system.backtest.engine import BacktestEngine
@@ -72,6 +73,21 @@ class KeyRotateRequest(BaseModel):
 class AgentOverrideRequest(BaseModel):
     suspended: bool | None = None
     boost: float | None = Field(default=None, ge=0.1, le=2.0)
+
+
+class MLTrainRequest(BaseModel):
+    symbol: str = "ETHUSDT"
+    version: str = Field(min_length=1, max_length=64)
+    candles: list[Candle] | None = None
+    n_splits: int = Field(default=5, ge=2, le=10)
+    calibration_method: str = Field(default="platt", pattern="^(platt|isotonic)$")
+    promote_if_passed: bool = False
+    use_paper_synthetic_if_empty: bool = False
+
+
+class MLModelActionRequest(BaseModel):
+    version: str = Field(min_length=1, max_length=64)
+    totp_code: str
 
 
 class EmergencyRequest(BaseModel):
@@ -420,6 +436,147 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
             {"suspended": body.suspended, "boost": body.boost},
         )
         return {"agent": agent_name, "active": h.is_active, "effective_weight": h.effective_weight}
+
+    # --- ML Quant Model Governance (Purged Walk-Forward HistGBDT + Champion/Challenger) ---
+
+    @app.get("/api/v1/ml/status")
+    async def ml_status(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        ml_agent = state.engine.meta_controller.ml_agent
+        champ = ml_agent.champion
+        chall = ml_agent.challenger
+        health = state.engine.meta_controller.health["ml_quant"]
+        return {
+            "agent": "ml_quant",
+            "active": health.is_active,
+            "effective_weight": health.effective_weight,
+            "model_changed_since_gate": state.engine.model_registry.model_changed_since_gate,
+            "champion": (
+                {
+                    "version": champ.version,
+                    "symbol": champ.symbol,
+                    "sha256": champ.artifact_sha256,
+                    "metrics": champ.metrics.to_dict(),
+                    "created_at": champ.created_at,
+                }
+                if champ
+                else None
+            ),
+            "challenger": (
+                {
+                    "version": chall.version,
+                    "symbol": chall.symbol,
+                    "sha256": chall.artifact_sha256,
+                    "metrics": chall.metrics.to_dict(),
+                    "created_at": chall.created_at,
+                }
+                if chall
+                else None
+            ),
+            "shadow": state.engine.model_registry.shadow_summary(),
+        }
+
+    @app.post("/api/v1/ml/train")
+    async def ml_train(body: MLTrainRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        if state.engine.account.mode == TradingMode.LIVE:
+            raise HTTPException(status_code=403, detail="ML training is blocked while in LIVE mode")
+
+        candles = body.candles
+        if not candles:
+            if not body.use_paper_synthetic_if_empty or state.engine.account.mode != TradingMode.PAPER:
+                raise HTTPException(status_code=400, detail="Provide at least 100 closed candles for ML training")
+            # Generate realistic multi-regime synthetic candles for PAPER testing only
+            candles = []
+            px = 3000.0
+            base_ts = 1_700_000_000_000
+            for i in range(260):
+                wave = math.sin(i / 14.0) * 0.008 + (0.0018 if (i // 45) % 2 == 0 else -0.0016)
+                open_px = px
+                close_px = max(50.0, px * (1.0 + wave))
+                high_px = max(open_px, close_px) * 1.0035
+                low_px = min(open_px, close_px) * 0.9965
+                candles.append(
+                    Candle(
+                        symbol=body.symbol.upper(),
+                        interval="5m",
+                        open_time=base_ts + i * 300_000,
+                        close_time=base_ts + (i + 1) * 300_000,
+                        open=round(open_px, 4),
+                        high=round(high_px, 4),
+                        low=round(low_px, 4),
+                        close=round(close_px, 4),
+                        volume=round(1200.0 + abs(wave) * 100_000.0, 2),
+                        is_closed=True,
+                    )
+                )
+                px = close_px
+
+        pipeline = MLTrainingPipeline(
+            n_splits=body.n_splits,
+            calibration_method=body.calibration_method,
+        )
+        try:
+            bundle = pipeline.train_from_candles(
+                symbol=body.symbol.upper(),
+                candles=candles,
+                version=body.version,
+                registry=state.engine.model_registry,
+                promote_if_passed=body.promote_if_passed,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        ml_agent = state.engine.meta_controller.ml_agent
+        promoted = bool(body.promote_if_passed and bundle.metrics.passed_quality_gate)
+        ml_agent.register_bundle(bundle, as_champion=promoted, as_challenger=not promoted)
+        if promoted:
+            state.engine.golive_gate.invalidate(f"ML champion promoted: {bundle.version}")
+
+        state.audit_log.append(
+            user,
+            "ML_MODEL_TRAINED",
+            f"ml_quant:{bundle.version}",
+            {
+                "symbol": bundle.symbol,
+                "sha256": bundle.artifact_sha256[:16],
+                "promoted": promoted,
+                "passed_gate": bundle.metrics.passed_quality_gate,
+            },
+        )
+        return {
+            "version": bundle.version,
+            "symbol": bundle.symbol,
+            "sha256": bundle.artifact_sha256,
+            "role": "CHAMPION" if promoted else "CHALLENGER",
+            "metrics": bundle.metrics.to_dict(),
+        }
+
+    @app.post("/api/v1/ml/promote")
+    async def ml_promote(body: MLModelActionRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        require_2fa(body.totp_code)
+        ml_agent = state.engine.meta_controller.ml_agent
+        bundle = ml_agent.get_bundle(body.version)
+        if bundle is None:
+            raise HTTPException(status_code=404, detail=f"ML model version {body.version} not found")
+        mv = state.engine.model_registry.promote("ml_quant", body.version)
+        ml_agent.load_champion(bundle)
+        state.engine.golive_gate.invalidate(f"ML model promoted to champion: {body.version}")
+        if state.engine.account.mode == TradingMode.LIVE:
+            state.switch_trading_mode(TradingMode.TESTNET, actor=user)
+        state.audit_log.append(user, "ML_MODEL_PROMOTED", mv.model_id, {"sha256": mv.artifact_sha256[:16]})
+        return {"model_id": mv.model_id, "role": mv.role, "sha256": mv.artifact_sha256}
+
+    @app.post("/api/v1/ml/rollback")
+    async def ml_rollback(body: MLModelActionRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        require_2fa(body.totp_code)
+        ml_agent = state.engine.meta_controller.ml_agent
+        bundle = ml_agent.get_bundle(body.version)
+        if bundle is None:
+            raise HTTPException(status_code=404, detail=f"ML model version {body.version} not found")
+        mv = state.engine.model_registry.rollback("ml_quant", body.version)
+        ml_agent.load_champion(bundle)
+        state.engine.golive_gate.invalidate(f"ML model rolled back to: {body.version}")
+        state.audit_log.append(user, "ML_MODEL_ROLLBACK", mv.model_id, {"sha256": mv.artifact_sha256[:16]})
+        return {"model_id": mv.model_id, "role": mv.role, "sha256": mv.artifact_sha256}
 
     @app.get("/api/v1/market")
     async def market_microstructure(user: str = Depends(get_current_user)) -> dict[str, Any]:

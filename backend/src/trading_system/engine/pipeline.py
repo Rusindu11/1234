@@ -84,6 +84,7 @@ class TradingEngine:
         self.executor: BaseExecutor = executor or SimulatedExecutor(account=self.account, mode=self.account.mode)
         self.meta_controller = meta_controller or MetaController()
         self.model_registry = model_registry or ModelRegistry()
+        self.meta_controller.ml_agent.attach_registry(self.model_registry)
         self.approval_queue = ApprovalQueue()
         self.validator = MarketDataValidator()
         self.clock_monitor = ClockSyncMonitor()

@@ -10,6 +10,7 @@ from typing import Any
 
 from trading_system.agents.base import BaseAgent
 from trading_system.agents.mean_reversion import MeanReversionAgent
+from trading_system.agents.ml_quant import MLQuantAgent
 from trading_system.agents.regime import AnomalyAgent, RLSizingAgent, RegimeAgent
 from trading_system.agents.scalping import ScalpingAgent
 from trading_system.agents.trend import TrendAgent
@@ -70,6 +71,7 @@ class MetaController:
         trend_agent: BaseAgent | None = None,
         scalping_agent: BaseAgent | None = None,
         mean_reversion_agent: BaseAgent | None = None,
+        ml_agent: MLQuantAgent | None = None,
         regime_agent: RegimeAgent | None = None,
         anomaly_agent: AnomalyAgent | None = None,
         rl_sizing_agent: RLSizingAgent | None = None,
@@ -83,6 +85,7 @@ class MetaController:
         self.trend_agent = trend_agent or TrendAgent()
         self.scalping_agent = scalping_agent or ScalpingAgent()
         self.mean_reversion_agent = mean_reversion_agent or MeanReversionAgent()
+        self.ml_agent = ml_agent or MLQuantAgent()
         self.regime_agent = regime_agent or RegimeAgent()
         self.anomaly_agent = anomaly_agent or AnomalyAgent()
         self.rl_sizing_agent = rl_sizing_agent or RLSizingAgent(enabled=False)
@@ -98,6 +101,7 @@ class MetaController:
             "trend": AgentHealth(name="trend", base_weight=1.3),
             "scalping": AgentHealth(name="scalping", base_weight=1.0),
             "mean_reversion": AgentHealth(name="mean_reversion", base_weight=0.9),
+            "ml_quant": AgentHealth(name="ml_quant", base_weight=1.1),
         }
         self.rejection_log: list[RejectionLogEntry] = []
 
@@ -150,7 +154,8 @@ class MetaController:
         trend_vote = self.trend_agent.vote(features)
         scalp_vote = self.scalping_agent.vote(features)
         mr_vote = self.mean_reversion_agent.vote(features)
-        all_votes = [trend_vote, scalp_vote, mr_vote, regime_vote, anomaly_vote]
+        ml_vote = self.ml_agent.vote(features)
+        all_votes = [trend_vote, scalp_vote, mr_vote, ml_vote, regime_vote, anomaly_vote]
 
         if is_black_swan:
             rej = self._log_rejection(sym, RejectionCode.ANOMALY_BLACK_SWAN, anomaly_vote.reason)
@@ -176,11 +181,11 @@ class MetaController:
                 )
                 return MetaDecision(signal=None, regime=regime, rejection=rej, votes=all_votes)
 
-        # 3. Weighted voting across active directional agents
+        # 3. Weighted voting across active directional agents (rule-based + calibrated ML)
         long_score = 0.0
         short_score = 0.0
         total_weight = 0.0
-        for v in (trend_vote, scalp_vote, mr_vote):
+        for v in (trend_vote, scalp_vote, mr_vote, ml_vote):
             h = self.health.get(v.agent_name)
             w = h.effective_weight if h else 1.0
             if w <= 0.0 or v.failed or v.direction == SignalDirection.NEUTRAL:
