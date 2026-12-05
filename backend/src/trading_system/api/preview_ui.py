@@ -554,9 +554,13 @@ async function doLogin() {
 }
 
 async function api(path, opts={}) {
-  opts.headers = Object.assign({"Authorization": "Bearer " + token, "Content-Type": "application/json"}, opts.headers || {});
+  opts.headers = Object.assign({
+    "Authorization": "Bearer " + token,
+    "X-Session-Token": token,
+    "Content-Type": "application/json"
+  }, opts.headers || {});
   const r = await fetch(path, opts);
-  return {ok: r.ok, data: await r.json()};
+  return {ok: r.ok, status: r.status, data: await r.json()};
 }
 
 function renderEquityChart() {

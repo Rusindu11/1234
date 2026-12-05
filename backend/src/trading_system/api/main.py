@@ -232,12 +232,19 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
 
     # --- Auth Dependencies ---
 
-    def get_current_user(authorization: str | None = Header(default=None)) -> str:
-        if not authorization or not authorization.lower().startswith("bearer "):
+    def get_current_user(
+        authorization: str | None = Header(default=None),
+        x_session_token: str | None = Header(default=None),
+    ) -> str:
+        raw_token: str | None = None
+        if x_session_token and x_session_token.strip():
+            raw_token = x_session_token.strip()
+        elif authorization and authorization.lower().startswith("bearer "):
+            raw_token = authorization.split(" ", 1)[1].strip()
+        if not raw_token:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
-        token = authorization.split(" ", 1)[1].strip()
         try:
-            payload = state.token_manager.verify_access_token(token)
+            payload = state.token_manager.verify_access_token(raw_token)
             return str(payload["sub"])
         except jwt.InvalidTokenError as exc:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
