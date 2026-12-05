@@ -132,6 +132,8 @@
     <string name="settings_golive_unlocked" formatted="false">LIVE විවෘතයි (මුල් දින 14 තුළ 10% ප්‍රාග්ධන සීමාව)</string>
     <string name="settings_update_check">අත්සන් කළ APK යාවත්කාලීන පරීක්ෂා කරන්න</string>
     <string name="settings_update_ready">යාවත්කාලීනය v%1$s තහවුරුයි (SHA-256 OK). ස්ථාපනය කිරීමට තට්ටු කරන්න.</string>
+    <string name="settings_advanced_toggle">උසස් සැකසුම් පෙන්වන්න (Advanced)</string>
+    <string name="settings_advanced_hint">සාමාන්‍යයෙන් සඟවා ඇත. සියලුම AI සහ ආරක්ෂක පද්ධති ස්වයංක්‍රීයව ක්‍රියාත්මක වේ.</string>
     <string name="settings_update_none">යෙදුම යාවත්කාලීනයි (v%1$s).</string>
     <string name="settings_logout">ඉවත් වන්න</string>
 

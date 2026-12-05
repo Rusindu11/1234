@@ -18,6 +18,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -256,6 +258,8 @@ fun GenericDataScreen(
 fun SettingsScreen(
     snapshot: DashboardSnapshotDto,
     api: TraderBackendApi,
+    advancedMode: Boolean,
+    onToggleAdvanced: (Boolean) -> Unit,
     onRequestLiveMode: (totpCode: String, onDone: (String) -> Unit) -> Unit,
     onSwitchMode: (tradingMode: String?, execMode: String?, totpCode: String?, onDone: (String) -> Unit) -> Unit,
     onLogout: () -> Unit
@@ -344,44 +348,65 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(R.string.settings_golive_title), style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = if (snapshot.goLiveGate.unlocked) {
-                            stringResource(R.string.settings_golive_unlocked)
-                        } else {
-                            stringResource(R.string.settings_golive_locked)
-                        },
-                        color = if (snapshot.goLiveGate.unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(stringResource(R.string.settings_advanced_toggle), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.settings_advanced_hint), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = advancedMode, onCheckedChange = onToggleAdvanced)
                 }
             }
         }
 
-        item {
-            Button(
-                onClick = {
-                    scope.launch {
-                        when (val res = updater.checkAndDownload()) {
-                            is ApkUpdater.UpdateResult.UpToDate -> {
-                                updateStatus = ctx.getString(R.string.settings_update_none, BuildConfig.VERSION_NAME)
-                            }
-                            is ApkUpdater.UpdateResult.ReadyToInstall -> {
-                                updateStatus = ctx.getString(R.string.settings_update_ready, res.version)
-                                updater.launchInstallIntent(res.apkFile)
-                            }
-                            is ApkUpdater.UpdateResult.Failed -> {
-                                updateStatus = res.reason
+        if (advancedMode) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(R.string.settings_golive_title), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = if (snapshot.goLiveGate.unlocked) {
+                                stringResource(R.string.settings_golive_unlocked)
+                            } else {
+                                stringResource(R.string.settings_golive_locked)
+                            },
+                            color = if (snapshot.goLiveGate.unlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            item {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            when (val res = updater.checkAndDownload()) {
+                                is ApkUpdater.UpdateResult.UpToDate -> {
+                                    updateStatus = ctx.getString(R.string.settings_update_none, BuildConfig.VERSION_NAME)
+                                }
+                                is ApkUpdater.UpdateResult.ReadyToInstall -> {
+                                    updateStatus = ctx.getString(R.string.settings_update_ready, res.version)
+                                    updater.launchInstallIntent(res.apkFile)
+                                }
+                                is ApkUpdater.UpdateResult.Failed -> {
+                                    updateStatus = res.reason
+                                }
                             }
                         }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.settings_update_check))
-            }
-            if (updateStatus.isNotBlank()) {
-                Text(updateStatus, style = MaterialTheme.typography.bodySmall)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.settings_update_check))
+                }
+                if (updateStatus.isNotBlank()) {
+                    Text(updateStatus, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
 

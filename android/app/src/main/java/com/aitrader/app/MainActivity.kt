@@ -152,9 +152,14 @@ private fun TraderAppRoot(
         return
     }
 
-    val destinations = listOf(
+    var advancedMode by remember { mutableStateOf(false) }
+    val simpleDestinations = listOf(
         NavDest("dashboard", R.string.nav_dashboard),
         NavDest("approvals", R.string.nav_approvals),
+        NavDest("emergency", R.string.nav_emergency),
+        NavDest("settings", R.string.nav_settings)
+    )
+    val advancedDestinations = listOf(
         NavDest("trades", R.string.nav_trades),
         NavDest("reviews", R.string.nav_reviews),
         NavDest("agents", R.string.nav_agents),
@@ -163,10 +168,9 @@ private fun TraderAppRoot(
         NavDest("market", R.string.nav_market),
         NavDest("risk", R.string.nav_risk),
         NavDest("backtest", R.string.nav_backtest),
-        NavDest("logs", R.string.nav_logs),
-        NavDest("emergency", R.string.nav_emergency),
-        NavDest("settings", R.string.nav_settings)
+        NavDest("logs", R.string.nav_logs)
     )
+    val destinations = if (advancedMode) simpleDestinations + advancedDestinations else simpleDestinations
     var currentRoute by remember { mutableStateOf("dashboard") }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
 
@@ -283,6 +287,13 @@ private fun TraderAppRoot(
                     "settings" -> SettingsScreen(
                         snapshot = snapshot,
                         api = api,
+                        advancedMode = advancedMode,
+                        onToggleAdvanced = { enabled ->
+                            advancedMode = enabled
+                            if (!enabled && currentRoute !in setOf("dashboard", "approvals", "emergency", "settings")) {
+                                currentRoute = "dashboard"
+                            }
+                        },
                         onRequestLiveMode = { totpCode, onDone ->
                             SecurityGuard.requireBiometricOrPin(
                                 activity = activity,
