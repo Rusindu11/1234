@@ -247,12 +247,22 @@ class TradingEngine:
                     await self.executor.reduce_position(pos, act.reduce_qty, reason=act.reason)
                     pos.partial_tp1_hit = True
                     if act.new_stop_loss is not None:
-                        await self.executor.replace_stop_loss(pos, act.new_stop_loss)
+                        tighter = (
+                            (pos.side == SignalDirection.LONG and act.new_stop_loss > pos.stop_loss)
+                            or (pos.side == SignalDirection.SHORT and act.new_stop_loss < pos.stop_loss)
+                        )
+                        if tighter:
+                            await self.executor.replace_stop_loss(pos, act.new_stop_loss)
                 elif act.action == "PARTIAL_TP2" and act.reduce_qty > 0:
                     await self.executor.reduce_position(pos, act.reduce_qty, reason=act.reason)
                     pos.partial_tp2_hit = True
                 elif act.action == "TRAIL_SL" and act.new_stop_loss is not None:
-                    await self.executor.replace_stop_loss(pos, act.new_stop_loss)
+                    tighter = (
+                        (pos.side == SignalDirection.LONG and act.new_stop_loss > pos.stop_loss)
+                        or (pos.side == SignalDirection.SHORT and act.new_stop_loss < pos.stop_loss)
+                    )
+                    if tighter:
+                        await self.executor.replace_stop_loss(pos, act.new_stop_loss)
 
         # 5. Meta-Controller voting
         meta_dec = self.meta_controller.evaluate(features, cfg, now=now)
@@ -270,7 +280,7 @@ class TradingEngine:
             return {"status": "black_swan", "playbook": pb}
 
         # 5b. Active AI Profit-Taking: if open position is in net profit (> 0.25% after fees)
-        # and AI flips opposite OR RSI reaches exhaustion, close and book profit immediately!
+        # and AI flips opposite, RSI reaches peak exhaustion, or strong gain loses momentum, book profit immediately!
         pos = self.positions.get(sym)
         if pos is not None and pos.entry_price > 0:
             fav_move_pct = (
@@ -281,11 +291,19 @@ class TradingEngine:
             if fav_move_pct >= 0.0025:
                 ai_reversed = meta_dec.signal is not None and meta_dec.signal.direction != pos.side
                 rsi_exhausted = (
-                    (pos.side == SignalDirection.LONG and features.rsi >= 72.0)
-                    or (pos.side == SignalDirection.SHORT and features.rsi <= 28.0)
+                    (pos.side == SignalDirection.LONG and (features.rsi >= 72.0 or (features.rsi >= 67.0 and fav_move_pct >= 0.0060)))
+                    or (pos.side == SignalDirection.SHORT and (features.rsi <= 28.0 or (features.rsi <= 33.0 and fav_move_pct >= 0.0060)))
                 )
-                if ai_reversed or rsi_exhausted:
-                    reason = "AI_PROFIT_TAKE_REVERSAL" if ai_reversed else "AI_PROFIT_TAKE_EXHAUSTION"
+                momentum_faded = fav_move_pct >= 0.0055 and (
+                    (pos.side == SignalDirection.LONG and features.return_1 <= -0.0012)
+                    or (pos.side == SignalDirection.SHORT and features.return_1 >= 0.0012)
+                )
+                if ai_reversed or rsi_exhausted or momentum_faded:
+                    reason = (
+                        "AI_PROFIT_TAKE_REVERSAL"
+                        if ai_reversed
+                        else ("AI_PROFIT_TAKE_EXHAUSTION" if rsi_exhausted else "AI_PROFIT_TAKE_MOMENTUM")
+                    )
                     pos.mark_price = candle.close
                     profit_trade = await self.executor.close_position(pos, reason=reason)
                     await self.on_closed_trade(profit_trade)
@@ -295,6 +313,8 @@ class TradingEngine:
                         "net_pnl_usdt": profit_trade.net_pnl_usdt,
                         "reason": reason,
                     }
+            # Keep 1 clean active position per symbol in automated pipeline (no runaway scale-in spam every tick)
+            return {"status": "position_managed", "position_id": pos.position_id}
 
         if meta_dec.signal is None:
             if meta_dec.rejection:

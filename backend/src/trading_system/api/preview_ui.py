@@ -383,6 +383,10 @@ PREVIEW_HTML = """<!DOCTYPE html>
             </div>
           </div>
           <button id="autoToggleBtn" class="btn btn-primary btn-full" onclick="toggleAutoTrading()">▶ Start Auto Trading</button>
+          <div id="ksAlertBox" style="display:none; margin-top:10px; padding:10px 12px; border-radius:12px; background:rgba(244,63,94,.12); border:1px solid rgba(244,63,94,.35); font-size:12px; color:#fda4af;">
+            <div id="ksAlertMsg" style="margin-bottom:8px;">Safety Kill Switch Active</div>
+            <button class="btn btn-ghost btn-full" style="padding:8px 12px; font-size:12px;" onclick="rearmFromHome()">🔓 Re-Arm &amp; Resume AI</button>
+          </div>
         </div>
         <div class="mini-stats">
           <div class="mini-stat"><div class="k" id="t_st_scans">AI Scans</div><div class="v" id="stScans">0</div></div>
@@ -634,9 +638,19 @@ async function refreshAll() {
   }
   renderEquityChart();
 
-  document.getElementById("autoRing").className = autoRunning ? "auto-ring on" : "auto-ring";
-  document.getElementById("autoHeadline").textContent = autoRunning ? dict.auto_on_h : dict.auto_ready_h;
-  document.getElementById("actionMsg").textContent = autoRunning ? dict.auto_on_s : dict.auto_ready_s;
+  document.getElementById("autoRing").className = (autoRunning && !d.kill_switch.active) ? "auto-ring on" : "auto-ring";
+  document.getElementById("autoHeadline").textContent = d.kill_switch.active
+    ? "Safety Pause (Kill Switch)"
+    : (autoRunning ? dict.auto_on_h : dict.auto_ready_h);
+  document.getElementById("actionMsg").textContent = d.kill_switch.active
+    ? (d.kill_switch.reason || "Safety protection engaged.")
+    : (autoRunning ? dict.auto_on_s : dict.auto_ready_s);
+  const ksBox = document.getElementById("ksAlertBox");
+  if (ksBox) {
+    ksBox.style.display = d.kill_switch.active ? "block" : "none";
+    const ksMsg = document.getElementById("ksAlertMsg");
+    if (ksMsg) ksMsg.textContent = "⚠ " + (d.kill_switch.reason || "Signals paused by Safety Kill Switch");
+  }
   const btn = document.getElementById("autoToggleBtn");
   btn.textContent = autoRunning ? dict.auto_stop : dict.auto_start;
   btn.className = autoRunning ? "btn btn-stop btn-full" : "btn btn-primary btn-full";
@@ -655,9 +669,9 @@ async function refreshAll() {
       if (el && info.close) el.textContent = "$" + Number(info.close).toLocaleString(undefined, {maximumFractionDigits:2});
       const sg = document.getElementById("sig_" + sym);
       if (sg && info.rsi != null) {
-        const bull = info.ema_trend_slope > 0 && info.rsi >= 50;
-        const bear = info.ema_trend_slope < 0 && info.rsi <= 50;
-        sg.textContent = bull ? `BULL • RSI ${info.rsi.toFixed(0)}` : (bear ? `BEAR • RSI ${info.rsi.toFixed(0)}` : `RSI ${info.rsi.toFixed(0)}`);
+        const bull = info.ema_trend_slope > 0 && info.rsi >= 45 && info.rsi < 68;
+        const bear = info.ema_trend_slope < 0 && info.rsi <= 55 && info.rsi > 32;
+        sg.textContent = bull ? `BUY • RSI ${info.rsi.toFixed(0)}` : (bear ? `SELL • RSI ${info.rsi.toFixed(0)}` : `HOLD • RSI ${info.rsi.toFixed(0)}`);
         sg.style.color = bull ? "var(--green)" : (bear ? "var(--red)" : "var(--muted)");
       }
     }
@@ -773,6 +787,21 @@ async function toggleAutoTrading() {
   const r = await api(path, {method:"POST", body: JSON.stringify({})});
   btn.disabled = false;
   if (!r.ok) document.getElementById("actionMsg").textContent = r.data.detail || "Action failed";
+  await refreshAll();
+}
+
+async function rearmFromHome() {
+  let code = "";
+  try {
+    const t = await fetch("/api/v1/demo/preview-totp");
+    if (t.ok) {
+      const td = await t.json();
+      code = td.totp_code || "";
+    }
+  } catch (e) {}
+  if (!code) code = prompt("Enter 6-digit 2FA code to Re-Arm:") || "";
+  const r = await api("/api/v1/emergency/rearm", {method:"POST", body: JSON.stringify({totp_code: code, reason: "Operator re-armed from Home"})});
+  if (!r.ok) document.getElementById("actionMsg").textContent = r.data.detail || "Re-arm failed";
   await refreshAll();
 }
 

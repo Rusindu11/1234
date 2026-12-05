@@ -150,3 +150,56 @@ async def test_ai_actively_takes_profit_on_peak_exhaustion_and_locks_breakeven()
     assert "ETHUSDT" not in engine.positions
     assert len(engine.closed_trades) == 1
     assert engine.closed_trades[0].net_pnl_usdt > 0.0
+
+
+@pytest.mark.asyncio
+async def test_no_position_overwrite_margin_leak_and_healthy_auto_win_rate() -> None:
+    """Verify SimulatedExecutor merges scale-ins cleanly (no margin leak/overwrite) and autonomous AI trades profitably without tripping kill switch."""
+    from decimal import Decimal
+    from trading_system.api.state import AppState
+    from trading_system.domain.enums import ExecutionMode, Regime, SignalDirection
+    from trading_system.domain.models import TradeSignal
+
+    st = AppState()
+
+    # 1. Verify SimulatedExecutor merges same-side scale-in instead of overwriting & leaking margin
+    sig1 = TradeSignal(
+        signal_id="s1",
+        symbol="ETHUSDT",
+        direction=SignalDirection.LONG,
+        entry_price=3000.0,
+        stop_loss=2940.0,
+        take_profit=3120.0,
+        atr=30.0,
+        confidence=0.80,
+        expected_edge_bps=40.0,
+        estimated_cost_bps=10.0,
+        regime=Regime.TRENDING,
+    )
+    sig2 = sig1.model_copy(update={"signal_id": "s2", "entry_price": 3060.0, "stop_loss": 2980.0})
+    p1, _ = await st.paper_executor.open_position(sig1, Decimal("0.100"), leverage=3)
+    p2, _ = await st.paper_executor.open_position(sig2, Decimal("0.100"), leverage=3)
+    assert p1.position_id == p2.position_id
+    assert p2.quantity == Decimal("0.200")
+    assert p2.entry_price == pytest.approx(3030.0)
+    assert p2.stop_loss == 2980.0
+    assert st.engine.account.used_margin_usdt == pytest.approx(p2.isolated_margin, rel=1e-5)
+    await st.paper_executor.close_position(p2, reason="TEST_CLEANUP")
+    assert st.engine.account.used_margin_usdt == pytest.approx(0.0, abs=1e-6)
+
+    # 2. Verify continuous autonomous trading does not leak margin or spam runaway kill switch
+    st2 = AppState()
+    await st2.autonomous.bootstrap_history_and_train_ml()
+    st2.engine.account.execution_mode = ExecutionMode.AUTO
+    for step in range(90):
+        if step % 30 == 0:
+            st2.engine.monitor._order_timestamps.clear()
+        await st2.autonomous.step_paper_once()
+
+    assert not st2.engine.kill_switch.status().active
+    expected_margin = sum(p.isolated_margin for p in st2.engine.positions.values())
+    assert st2.engine.account.used_margin_usdt == pytest.approx(expected_margin, abs=1e-4)
+    assert len(st2.engine.closed_trades) >= 3
+    wins = sum(1 for t in st2.engine.closed_trades if t.net_pnl_usdt > 0)
+    assert wins / len(st2.engine.closed_trades) >= 0.50
+

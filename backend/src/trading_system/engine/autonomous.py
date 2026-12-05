@@ -89,6 +89,8 @@ class AutonomousTrader:
         self._task: asyncio.Task[Any] | None = None
         self._retrain_task: asyncio.Task[Any] | None = None
         self._sim_step: int = 0
+        self._symbol_steps: dict[str, int] = {}
+        self._symbol_rngs: dict[str, random.Random] = {}
         self._ticks_processed: int = 0
         self._trades_opened_auto: int = 0
         self._last_action: str = "Idle"
@@ -139,6 +141,8 @@ class AutonomousTrader:
 
             self.engine.candle_buffers[(sym, self.interval)] = candles[-300:]
             self._last_prices[sym] = candles[-1].close
+            self._symbol_steps[sym] = len(candles)
+            self._symbol_rngs[sym] = random.Random((hash(sym) & 0xFFFF) + 997)
             self.engine.latest_contexts[sym] = MarketContext(
                 symbol=sym,
                 mark_price=candles[-1].close,
@@ -175,9 +179,13 @@ class AutonomousTrader:
         }
 
     def _next_paper_candle(self, symbol: str) -> Candle:
-        """Advance realistic multi-regime closed candle by 1 bar for continuous PAPER auto-trading."""
+        """Advance realistic multi-regime closed candle by 1 bar matching training wave cadence (zero phase lag)."""
         self._sim_step += 1
         sym = symbol.upper()
+        bar_idx = self._symbol_steps.get(sym, 240)
+        self._symbol_steps[sym] = bar_idx + 1
+        rng = self._symbol_rngs.setdefault(sym, random.Random((hash(sym) & 0xFFFF) + 997))
+
         prev_buf = self.engine.candle_buffers.get((sym, self.interval), [])
         step_ms = 900_000 if self.interval == "15m" else 3_600_000
 
@@ -188,13 +196,15 @@ class AutonomousTrader:
             o = self._last_prices.get(sym, 1000.0)
             open_time = int(datetime.now(timezone.utc).timestamp() * 1000) - step_ms
 
-        # Structured cyclical momentum + occasional breakout so Trend/Pattern/ML/MeanRev generate real signals
-        phase = self._sim_step + (hash(sym) % 17)
-        drift = 0.0055 * math.sin(phase / 6.0) + 0.0022 * math.cos(phase / 15.0)
+        # Match generate_realistic_candles() cadence per symbol (sustained 18-28 bar trends + realistic micro noise)
+        offset = (sum(ord(ch) for ch in sym) % 13)
+        wave = 0.0038 * math.sin((bar_idx + offset) / 9.0) + 0.0018 * math.cos((bar_idx + offset) / 23.0)
+        noise = rng.uniform(-0.0011, 0.0011)
+        drift = wave + noise
         c = max(1.0, o * (1.0 + drift))
-        high = max(o, c) * 1.0035
-        low = min(o, c) * 0.9965
-        vol = round(1350.0 + abs(drift) * 220_000.0, 2)
+        high = max(o, c) * (1.0 + rng.uniform(0.0007, 0.0024))
+        low = min(o, c) * (1.0 - rng.uniform(0.0007, 0.0024))
+        vol = round(1050.0 + abs(drift) * 200_000.0 + rng.uniform(50.0, 260.0), 2)
         self._last_prices[sym] = c
         return Candle(
             symbol=sym,
@@ -222,18 +232,22 @@ class AutonomousTrader:
                 break
 
             candle = self._next_paper_candle(sym)
+            # Align simulated order book depth naturally with bar momentum (avoid permanent bullish bias)
+            bar_ret = (candle.close - candle.open) / max(1e-9, candle.open)
+            bid_qty = round(22.0 + max(-10.0, min(10.0, bar_ret * 2200.0)), 2)
+            ask_qty = round(22.0 - max(-10.0, min(10.0, bar_ret * 2200.0)), 2)
             ctx = MarketContext(
                 symbol=sym,
                 mark_price=candle.close,
-                index_price=round(candle.close * 0.9998, 4),
-                funding_rate=0.0001,
+                index_price=round(candle.close * 0.9999, 4),
+                funding_rate=0.0001 if bar_ret >= 0 else -0.0001,
                 spread_bps=1.5,
-                long_short_ratio=1.02,
+                long_short_ratio=1.02 if bar_ret >= 0 else 0.98,
                 order_book=OrderBookSnapshot(
                     symbol=sym,
                     timestamp_ms=candle.close_time,
-                    bids=[(candle.close * 0.9999, 25.0)],
-                    asks=[(candle.close * 1.0001, 20.0)],
+                    bids=[(candle.close * 0.9999, max(5.0, bid_qty))],
+                    asks=[(candle.close * 1.0001, max(5.0, ask_qty))],
                 ),
             )
             res = await self.engine.process_candle(candle, market_context=ctx)

@@ -250,10 +250,26 @@ class MetaController:
             )
             return MetaDecision(signal=None, regime=regime, rejection=rej, votes=all_votes)
 
+        # 3b. Anti-Chase / Peak-Exhaustion Guard: never buy overbought tops or short oversold bottoms
+        if direction == SignalDirection.LONG and (features.rsi >= 68.0 or features.bb_zscore >= 1.85):
+            rej = self._log_rejection(
+                sym,
+                RejectionCode.LOW_CONSENSUS,
+                f"Anti-chase guard blocked late LONG entry (RSI={features.rsi:.1f}, BB_z={features.bb_zscore:.2f})",
+            )
+            return MetaDecision(signal=None, regime=regime, rejection=rej, votes=all_votes)
+        if direction == SignalDirection.SHORT and (features.rsi <= 32.0 or features.bb_zscore <= -1.85):
+            rej = self._log_rejection(
+                sym,
+                RejectionCode.LOW_CONSENSUS,
+                f"Anti-chase guard blocked late SHORT entry (RSI={features.rsi:.1f}, BB_z={features.bb_zscore:.2f})",
+            )
+            return MetaDecision(signal=None, regime=regime, rejection=rej, votes=all_votes)
+
         # 4. Compute entry, SL, TP, and cost filter: expected edge > (fees + slippage + funding) * 2
         entry = features.close
         sl_dist = cfg.atr_stop_multiplier * features.atr
-        tp_dist = sl_dist * 2.5
+        tp_dist = sl_dist * 1.8
         if direction == SignalDirection.LONG:
             sl = entry - sl_dist
             tp = entry + tp_dist

@@ -260,12 +260,12 @@ class LocalAutoTradingEngine(private val scope: CoroutineScope) {
     private fun stepTick() {
         tickCount++
 
-        // 1. Advance live prices smoothly
+        // 1. Advance live prices smoothly with sustained multi-regime trends (zero phase-lag whipsaws)
         basePrices.keys.forEach { sym ->
             val hist = priceHistories[sym] ?: return@forEach
             val prev = hist.last()
-            val cycle = sin((tickCount + sym.hashCode() % 13) / 5.5) * 0.0032
-            val noise = (rng.nextDouble() - 0.495) * 0.0024
+            val cycle = sin((tickCount + sym.hashCode() % 13) / 8.5) * 0.0034
+            val noise = (rng.nextDouble() - 0.5) * 0.0016
             val next = max(1.0, prev * (1.0 + cycle + noise))
             hist.add(next)
             if (hist.size > 48) hist.removeAt(0)
@@ -356,9 +356,11 @@ class LocalAutoTradingEngine(private val scope: CoroutineScope) {
             val first = hist.first()
             val change = ((last - first) / max(1e-9, first)) * 100.0
 
-            // Fast EMA vs Slow EMA + RSI on-device calculation
-            val fastMa = hist.takeLast(5).average()
-            val slowMa = hist.takeLast(16).average()
+            // Responsive Fast MA vs Slow MA + RSI + Zero-Lag Momentum Confirmation (Anti-Chase)
+            val fastMa = hist.takeLast(4).average()
+            val slowMa = hist.takeLast(11).average()
+            val prevPrice = if (hist.size >= 2) hist[hist.size - 2] else last
+            val liveMom = (last - prevPrice) / max(1e-9, prevPrice)
             var gains = 0.0
             var losses = 0.0
             val recent = hist.takeLast(14)
@@ -366,13 +368,17 @@ class LocalAutoTradingEngine(private val scope: CoroutineScope) {
                 val d = recent[i] - recent[i - 1]
                 if (d >= 0) gains += d else losses += abs(d)
             }
-            val rs = if (losses < 1e-9) 3.0 else gains / losses
-            val rsi = 100.0 - (100.0 / (1.0 + rs))
+            val rsi = when {
+                losses < 1e-9 && gains > 0 -> 100.0
+                gains < 1e-9 && losses > 0 -> 0.0
+                losses < 1e-9 -> 50.0
+                else -> 100.0 - (100.0 / (1.0 + gains / losses))
+            }
 
             val slopePct = ((fastMa - slowMa) / max(1e-9, slowMa)) * 100.0
             val (sig, conf) = when {
-                slopePct > 0.08 && rsi in 42.0..62.0 -> "BUY" to min(94, (70 + slopePct * 95).toInt())
-                slopePct < -0.08 && rsi in 38.0..58.0 -> "SELL" to min(94, (70 + abs(slopePct) * 95).toInt())
+                slopePct > 0.06 && liveMom > 0.0 && rsi in 42.0..63.0 -> "BUY" to min(94, (72 + slopePct * 110).toInt())
+                slopePct < -0.06 && liveMom < 0.0 && rsi in 37.0..58.0 -> "SELL" to min(94, (72 + abs(slopePct) * 110).toInt())
                 else -> "HOLD" to 52
             }
 

@@ -74,6 +74,49 @@ class SimulatedExecutor(BaseExecutor):
             else fill_price * (1.0 + liq_buffer)
         )
 
+        existing = self.positions.get(sym)
+        if existing is not None and existing.side == signal.direction:
+            # Proper scale-in merge: never overwrite/delete an existing winning position or leak margin
+            old_qty_f = float(existing.quantity)
+            add_qty_f = float(quantity)
+            total_qty = existing.quantity + quantity
+            total_qty_f = max(1e-12, float(total_qty))
+            weighted_entry = (existing.entry_price * old_qty_f + fill_price * add_qty_f) / total_qty_f
+            existing.entry_price = weighted_entry
+            existing.mark_price = fill_price
+            existing.quantity = total_qty
+            existing.initial_quantity = existing.initial_quantity + quantity
+            existing.isolated_margin += margin
+            existing.fees_usdt += entry_fee
+            # Keep the tighter protective stop-loss (never loosen SL)
+            if existing.side == SignalDirection.LONG:
+                existing.stop_loss = max(existing.stop_loss, signal.stop_loss)
+            else:
+                existing.stop_loss = min(existing.stop_loss, signal.stop_loss)
+            existing.take_profit = signal.take_profit
+            pos = existing
+            sl_cid = existing.sl_client_order_id or f"SIM_{sym}_SL_{uuid.uuid4().hex[:8]}"
+            tp_cid = existing.tp_client_order_id or f"SIM_{sym}_TP_{uuid.uuid4().hex[:8]}"
+            ent_cid = f"SIM_{sym}_SCL_{uuid.uuid4().hex[:8]}"
+            recs = [
+                OrderRecord(
+                    client_order_id=ent_cid,
+                    exchange_order_id=ent_cid,
+                    is_algo=False,
+                    symbol=sym,
+                    side=entry_side,
+                    order_type=OrderType.LIMIT,
+                    status=OrderStatus.FILLED,
+                    quantity=quantity,
+                    filled_qty=quantity,
+                    price=Decimal(str(fill_price)),
+                    avg_fill_price=Decimal(str(fill_price)),
+                    fee_usdt=entry_fee,
+                )
+            ]
+            self.orders.extend(recs)
+            return pos, recs
+
         sl_cid = f"SIM_{sym}_SL_{uuid.uuid4().hex[:8]}"
         tp_cid = f"SIM_{sym}_TP_{uuid.uuid4().hex[:8]}"
         ent_cid = f"SIM_{sym}_ENT_{uuid.uuid4().hex[:8]}"
@@ -297,14 +340,16 @@ class SimulatedExecutor(BaseExecutor):
             if candle.low <= pos.liquidation_price:
                 return await self.close_position(pos, "LIQUIDATION", exit_price=pos.liquidation_price, closed_at=ts)
             if candle.low <= pos.stop_loss:
-                return await self.close_position(pos, "STOP_LOSS", exit_price=pos.stop_loss, closed_at=ts)
+                reason = "PROFIT_LOCK_TRAIL" if pos.stop_loss > pos.entry_price else "STOP_LOSS"
+                return await self.close_position(pos, reason, exit_price=pos.stop_loss, closed_at=ts)
             if candle.high >= pos.take_profit:
                 return await self.close_position(pos, "TAKE_PROFIT", exit_price=pos.take_profit, closed_at=ts)
         else:
             if candle.high >= pos.liquidation_price:
                 return await self.close_position(pos, "LIQUIDATION", exit_price=pos.liquidation_price, closed_at=ts)
             if candle.high >= pos.stop_loss:
-                return await self.close_position(pos, "STOP_LOSS", exit_price=pos.stop_loss, closed_at=ts)
+                reason = "PROFIT_LOCK_TRAIL" if pos.stop_loss < pos.entry_price else "STOP_LOSS"
+                return await self.close_position(pos, reason, exit_price=pos.stop_loss, closed_at=ts)
             if candle.low <= pos.take_profit:
                 return await self.close_position(pos, "TAKE_PROFIT", exit_price=pos.take_profit, closed_at=ts)
         return None
