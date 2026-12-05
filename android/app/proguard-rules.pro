@@ -1,0 +1,5 @@
+-keepattributes Signature
+-keepattributes *Annotation*
+-keep class com.aitrader.app.data.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**

@@ -1,6 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets & env
+.env
+.env.local
+.env.production
+*.pem
+*.key
+*.enc
+
+# Local DB / artifacts
+*.db
+*.sqlite
+*.sqlite3
+exports/
+models_store/
+apk_releases/
+
 # Gradle files
 .gradle/
-build/
+android/build/
+android/app/build/
 .kotlin/
 
 # Local configuration file (sdk path, etc)
@@ -8,6 +40,7 @@ local.properties
 
 # Log/OS Files
 *.log
+.DS_Store
 
 # Android Studio generated files and folders
 captures/
