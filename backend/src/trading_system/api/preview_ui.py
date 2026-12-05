@@ -365,9 +365,9 @@ PREVIEW_HTML = """<!DOCTYPE html>
           </svg>
         </div>
         <div class="ticker-strip">
-          <div class="ticker"><div class="coin-left"><div class="coin-dot c-btc">B</div><div class="coin-sym">BTC</div></div><div id="px_BTCUSDT" class="coin-px">—</div></div>
-          <div class="ticker"><div class="coin-left"><div class="coin-dot c-eth">E</div><div class="coin-sym">ETH</div></div><div id="px_ETHUSDT" class="coin-px">—</div></div>
-          <div class="ticker"><div class="coin-left"><div class="coin-dot c-sol">S</div><div class="coin-sym">SOL</div></div><div id="px_SOLUSDT" class="coin-px">—</div></div>
+          <div class="ticker"><div class="coin-left"><div class="coin-dot c-btc">B</div><div><div class="coin-sym">BTC</div><div id="sig_BTCUSDT" style="font-size:10px; color:var(--muted);">WAIT</div></div></div><div id="px_BTCUSDT" class="coin-px">—</div></div>
+          <div class="ticker"><div class="coin-left"><div class="coin-dot c-eth">E</div><div><div class="coin-sym">ETH</div><div id="sig_ETHUSDT" style="font-size:10px; color:var(--muted);">WAIT</div></div></div><div id="px_ETHUSDT" class="coin-px">—</div></div>
+          <div class="ticker"><div class="coin-left"><div class="coin-dot c-sol">S</div><div><div class="coin-sym">SOL</div><div id="sig_SOLUSDT" style="font-size:10px; color:var(--muted);">WAIT</div></div></div><div id="px_SOLUSDT" class="coin-px">—</div></div>
         </div>
       </div>
 
@@ -406,13 +406,21 @@ PREVIEW_HTML = """<!DOCTYPE html>
 
       <div class="card">
         <div class="card-title">
-          <span id="t_approvals">Recent Activity &amp; Approvals</span>
-          <span id="aprCount" class="pill pill-off">0</span>
+          <span id="t_history">Recent Closed Trades</span>
+          <span id="winRatePill" class="pill pill-on">0% Win</span>
         </div>
-        <div id="approvalsList">
-          <div class="empty-state"><div class="em-ico">🛡️</div><div id="t_no_apr">All trades are managed automatically.</div></div>
+        <div id="historyList">
+          <div class="empty-state"><div class="em-ico">📈</div><div id="t_no_hist">Completed AI trades will appear here automatically.</div></div>
         </div>
       </div>
+    </div>
+
+    <div id="approvalsCard" class="card" style="margin-top:18px; display:none;">
+      <div class="card-title">
+        <span id="t_approvals">Pending Approvals</span>
+        <span id="aprCount" class="pill pill-off">0</span>
+      </div>
+      <div id="approvalsList"></div>
     </div>
 
     <!-- HIDDEN BY DEFAULT: ADVANCED PRO PANEL -->
@@ -457,8 +465,8 @@ const I18N = {
     auto_ready_s: "Tap Start for 24/7 automatic trading.",
     auto_on_s: "8 AI agents scanning BTC, ETH & SOL with automatic SL/TP.",
     t_st_scans: "AI Scans", t_st_trades: "Auto Trades", t_st_ml: "ML Brain",
-    t_positions: "Active Open Trades", t_approvals: "Recent Activity & Approvals",
-    t_no_pos: "No open trades right now.", t_no_apr: "All trades are managed automatically.",
+    t_positions: "Active Open Trades", t_history: "Recent Closed Trades", t_approvals: "Pending Approvals",
+    t_no_pos: "No open trades right now.", t_no_hist: "Completed AI trades will appear here automatically.",
     t_adv_note: "Advanced Mode — All 18 institutional AI & risk engines run automatically even when hidden.",
     t_agents: "8 AI Agents", t_lab: "AI Validation & Tools",
     approve: "Approve", reject: "Reject"
@@ -478,8 +486,8 @@ const I18N = {
     auto_ready_s: "24/7 ස්වයංක්‍රීය වෙළඳාම සඳහා අරඹන්න ඔබන්න.",
     auto_on_s: "AI නියෝජිතයන් 8 BTC, ETH, SOL ස්වයංක්‍රීයව trade කරයි.",
     t_st_scans: "AI පරීක්ෂා", t_st_trades: "ස්වයං ගනුදෙනු", t_st_ml: "ML ආකෘතිය",
-    t_positions: "දැනට විවෘත ගනුදෙනු", t_approvals: "අනුමැතිය සහ ක්‍රියාකාරකම්",
-    t_no_pos: "දැනට විවෘත ගනුදෙනු නැත.", t_no_apr: "සියලුම ගනුදෙනු ස්වයංක්‍රීයව පාලනය වේ.",
+    t_positions: "දැනට විවෘත ගනුදෙනු", t_history: "අවසන් කළ ගනුදෙනු ඉතිහාසය", t_approvals: "අනුමැතිය බලාපොරොත්තු ගනුදෙනු",
+    t_no_pos: "දැනට විවෘත ගනුදෙනු නැත.", t_no_hist: "අවසන් වන ස්වයංක්‍රීය AI ගනුදෙනු මෙහි පෙනෙනු ඇත.",
     t_adv_note: "උසස් සැකසුම් — සඟවා තිබුණත් AI සහ ආරක්ෂක පද්ධති 18ම පසුබිමෙන් ක්‍රියාත්මක වේ.",
     t_agents: "AI නියෝජිතයන් 8", t_lab: "AI පරීක්ෂණ සහ මෙවලම්",
     approve: "අනුමත කරන්න", reject: "ප්‍රතික්ෂේප"
@@ -639,12 +647,42 @@ async function refreshAll() {
   mlEl.textContent = at.ml_ready ? "READY" : "STANDBY";
   mlEl.style.color = at.ml_ready ? "var(--green)" : "var(--blue)";
 
-  // Live Ticker Strip
+  // Live Ticker Strip + AI Pulse
   const mk = await api("/api/v1/market");
   if (mk.ok && mk.data.symbols) {
     for (const [sym, info] of Object.entries(mk.data.symbols)) {
       const el = document.getElementById("px_" + sym);
       if (el && info.close) el.textContent = "$" + Number(info.close).toLocaleString(undefined, {maximumFractionDigits:2});
+      const sg = document.getElementById("sig_" + sym);
+      if (sg && info.rsi != null) {
+        const bull = info.ema_trend_slope > 0 && info.rsi >= 50;
+        const bear = info.ema_trend_slope < 0 && info.rsi <= 50;
+        sg.textContent = bull ? `BULL • RSI ${info.rsi.toFixed(0)}` : (bear ? `BEAR • RSI ${info.rsi.toFixed(0)}` : `RSI ${info.rsi.toFixed(0)}`);
+        sg.style.color = bull ? "var(--green)" : (bear ? "var(--red)" : "var(--muted)");
+      }
+    }
+  }
+
+  // Recent Closed Trades + Win Rate
+  const tr = await api("/api/v1/trades");
+  if (tr.ok) {
+    const list = (tr.data.trades || []).slice().reverse();
+    const wins = list.filter(t => t.net_pnl_usdt > 0).length;
+    const wr = list.length ? ((wins / list.length) * 100).toFixed(0) : "0";
+    document.getElementById("winRatePill").textContent = `${wr}% Win (${list.length})`;
+    const hl = document.getElementById("historyList");
+    if (!list.length) {
+      hl.innerHTML = `<div class="empty-state"><div class="em-ico">📈</div><div>${dict.t_no_hist}</div></div>`;
+    } else {
+      hl.innerHTML = list.slice(0, 6).map(t => {
+        const win = t.net_pnl_usdt >= 0;
+        return `<div class="trade-item" style="padding:11px 14px;">
+          <div class="trade-top">
+            <div class="coin-left">${coinBadge(t.symbol)}<div><strong>${t.symbol}</strong> <span class="side-tag ${t.side==='LONG'?'side-long':'side-short'}">${t.side}</span><div style="font-size:11px; color:var(--dim);">${t.exit_reason || "Closed"}</div></div></div>
+            <div style="font-weight:800; color:${win?'var(--green)':'var(--red)'};">${win?'+':''}${Number(t.net_pnl_usdt).toFixed(2)} USDT</div>
+          </div>
+        </div>`;
+      }).join("");
     }
   }
 
@@ -679,12 +717,14 @@ async function refreshAll() {
     }).join("");
   }
 
-  // Pending Approvals
+  // Pending Approvals (only shown when non-empty so Simple Mode stays clutter-free!)
+  const ac = document.getElementById("approvalsCard");
   document.getElementById("aprCount").textContent = d.pending_approvals.length;
   const al = document.getElementById("approvalsList");
   if (!d.pending_approvals.length) {
-    al.innerHTML = `<div class="empty-state"><div class="em-ico">🛡️</div><div>${dict.t_no_apr}</div></div>`;
+    ac.style.display = "none";
   } else {
+    ac.style.display = "block";
     al.innerHTML = d.pending_approvals.map(a => `
       <div class="trade-item">
         <div class="trade-top">

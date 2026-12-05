@@ -138,6 +138,21 @@
     <string name="dash_auto_stop">Stop Auto Trading</string>
     <string name="dash_auto_running">Auto Trading is ON (AI managing trades 24/7)</string>
     <string name="dash_auto_paused">Auto Trading is OFF — Tap Start to trade automatically</string>
+    <string name="tab_home">Home</string>
+    <string name="tab_markets">Markets</string>
+    <string name="tab_history">History</string>
+    <string name="tab_settings">Settings</string>
+    <string name="standalone_badge">ON-DEVICE</string>
+    <string name="standalone_mode_note">Standalone On-Device Mode — Runs independently with no web server connected.</string>
+    <string name="quick_buy_long">Buy Long (3x)</string>
+    <string name="quick_sell_short">Sell Short (3x)</string>
+    <string name="close_trade">Close</string>
+    <string name="reset_paper">Reset Paper Balance ($1,000)</string>
+    <string name="stat_scans">AI Scans</string>
+    <string name="stat_trades">Auto Trades</string>
+    <string name="stat_winrate">Win Rate</string>
+    <string name="history_empty">No completed trades yet. Turn on Auto Trading to begin!</string>
+    <string name="ai_signal_title">Live AI Market Pulse</string>
     <string name="settings_update_none">App is up to date (v%1$s).</string>
     <string name="settings_logout">Sign Out</string>
 

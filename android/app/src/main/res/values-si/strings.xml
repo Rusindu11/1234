@@ -138,6 +138,21 @@
     <string name="dash_auto_stop">ස්වයංක්‍රීය වෙළඳාම නවත්වන්න</string>
     <string name="dash_auto_running">ස්වයංක්‍රීය වෙළඳාම ක්‍රියාත්මකයි (AI 24/7 trade කරයි)</string>
     <string name="dash_auto_paused">ස්වයංක්‍රීය වෙළඳාම නවතා ඇත — ආරම්භ කිරීමට ඔබන්න</string>
+    <string name="tab_home">මුල් පිටුව</string>
+    <string name="tab_markets">වෙළඳපොළ</string>
+    <string name="tab_history">ඉතිහාසය</string>
+    <string name="tab_settings">සැකසුම්</string>
+    <string name="standalone_badge">ස්වාධීන AI</string>
+    <string name="standalone_mode_note">ස්වාධීන දුරකථන මාදිලිය — Web සම්බන්ධතාවයකින් තොරව දුරකථනයේම ක්‍රියාත්මක වේ.</string>
+    <string name="quick_buy_long">Buy Long (3x)</string>
+    <string name="quick_sell_short">Sell Short (3x)</string>
+    <string name="close_trade">වසන්න</string>
+    <string name="reset_paper">Paper ශේෂය නැවත සකසන්න ($1,000)</string>
+    <string name="stat_scans">AI පරීක්ෂා</string>
+    <string name="stat_trades">ස්වයං ගනුදෙනු</string>
+    <string name="stat_winrate">ජයග්‍රහණ %</string>
+    <string name="history_empty">තවම අවසන් කළ ගනුදෙනු නැත. ආරම්භ කිරීමට Auto Trading ON කරන්න!</string>
+    <string name="ai_signal_title">සජීවී AI වෙළඳපොළ සංඥාව</string>
     <string name="settings_update_none">යෙදුම යාවත්කාලීනයි (v%1$s).</string>
     <string name="settings_logout">ඉවත් වන්න</string>
 
