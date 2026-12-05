@@ -26,7 +26,9 @@ from trading_system.db.repository import PersistenceRepository
 from trading_system.domain.enums import AlertSeverity, TradingMode
 from trading_system.domain.models import AggTrade, Candle, MarketContext, OrderBookSnapshot
 from trading_system.engine.pipeline import TradingEngine
+from trading_system.execution.binance_executor import BinanceExecutor
 from trading_system.logging_setup import configure_logging, get_logger
+from trading_system.observability.alerts import AlertDispatcher
 
 configure_logging()
 logger = get_logger(__name__)
@@ -56,6 +58,8 @@ async def handle_market_ws_event(engine: TradingEngine, data: dict[str, Any]) ->
     if ev_type == "markPriceUpdate":
         try:
             ctx.mark_price = float(data.get("p", ctx.mark_price))
+            if "i" in data and data["i"] is not None:
+                ctx.index_price = float(data["i"])
             ctx.funding_rate = float(data.get("r", ctx.funding_rate))
             ctx.timestamp = datetime.now(timezone.utc)
         except (TypeError, ValueError):
@@ -146,13 +150,66 @@ async def handle_user_ws_event(engine: TradingEngine, data: dict[str, Any]) -> d
         sym = str(o.get("s", "")).upper()
         status = str(o.get("X", ""))
         logger.info("user_ws_order_update", symbol=sym, status=status, client_order_id=o.get("c"))
-        return {"handled": "ORDER_TRADE_UPDATE", "symbol": sym, "status": status}
+        sync_res = None
+        if isinstance(engine.executor, BinanceExecutor):
+            sync_res = await engine.executor.on_order_trade_update(o)
+        return {"handled": "ORDER_TRADE_UPDATE", "symbol": sym, "status": status, "sync": sync_res}
 
     if ev_type == "ACCOUNT_UPDATE":
         logger.info("user_ws_account_update")
         return {"handled": "ACCOUNT_UPDATE"}
 
     return None
+
+
+async def poll_derivatives_metrics(
+    engine: TradingEngine,
+    binance_client: BinanceFuturesClient,
+    symbols: list[str],
+) -> dict[str, dict[str, float]]:
+    """Fetch live Open Interest, Long/Short Ratio, and Premium Index (Mark/Index Basis & Funding) per symbol."""
+    updated: dict[str, dict[str, float]] = {}
+    for sym in symbols:
+        s = sym.upper()
+        ctx = _get_or_create_context(engine, s)
+        try:
+            oi_resp = await binance_client.get_open_interest(s)
+            new_oi = float(oi_resp.get("openInterest", 0.0) or 0.0)
+            if new_oi > 0:
+                ctx.open_interest_prev = ctx.open_interest if ctx.open_interest > 0 else new_oi
+                ctx.open_interest = new_oi
+        except Exception as exc:
+            logger.warning("oi_poll_failed", symbol=s, error=str(exc))
+
+        try:
+            prem = await binance_client.get_premium_index(s)
+            mp = float(prem.get("markPrice", 0.0) or 0.0)
+            ip = float(prem.get("indexPrice", 0.0) or 0.0)
+            fr = float(prem.get("lastFundingRate", ctx.funding_rate) or ctx.funding_rate)
+            if mp > 0:
+                ctx.mark_price = mp
+            if ip > 0:
+                ctx.index_price = ip
+            ctx.funding_rate = fr
+        except Exception as exc:
+            logger.warning("premium_index_poll_failed", symbol=s, error=str(exc))
+
+        try:
+            ls_list = await binance_client.get_long_short_ratio(s)
+            if ls_list and isinstance(ls_list, list):
+                ctx.long_short_ratio = float(ls_list[0].get("longShortRatio", ctx.long_short_ratio) or ctx.long_short_ratio)
+        except Exception as exc:
+            logger.warning("ls_ratio_poll_failed", symbol=s, error=str(exc))
+
+        ctx.timestamp = datetime.now(timezone.utc)
+        basis_bps = ((ctx.mark_price - ctx.index_price) / ctx.index_price * 10_000.0) if ctx.index_price > 0 else 0.0
+        updated[s] = {
+            "open_interest": ctx.open_interest,
+            "funding_rate": ctx.funding_rate,
+            "basis_bps": round(basis_bps, 4),
+            "long_short_ratio": ctx.long_short_ratio,
+        }
+    return updated
 
 
 async def run_engine_worker() -> None:
@@ -167,7 +224,11 @@ async def run_engine_worker() -> None:
         boot_mode = settings.trading_mode
 
     exchange_info = _default_exchange_info()
-    engine = TradingEngine(config_manager=cfg_mgr, exchange_info=exchange_info)
+    engine = TradingEngine(
+        config_manager=cfg_mgr,
+        exchange_info=exchange_info,
+        alert_dispatcher=AlertDispatcher.from_settings(settings),
+    )
     engine.account.mode = boot_mode
 
     # Configure News & Macro Feed Aggregator from Settings
@@ -210,6 +271,10 @@ async def run_engine_worker() -> None:
         async def _on_reconnect() -> None:
             if reconciler:
                 await reconciler.reconcile(engine.positions, set())
+            await engine.set_ws_disconnected(False)
+
+        async def _on_disconnect(reason: str) -> None:
+            await engine.set_ws_disconnected(True, reason)
 
         stream_mgr = BinanceStreamManager(
             ws_base_url=settings.binance_testnet_ws_url,
@@ -218,6 +283,7 @@ async def run_engine_worker() -> None:
             on_market_event=lambda ev: handle_market_ws_event(engine, ev),
             on_user_event=lambda ev: handle_user_ws_event(engine, ev),
             on_reconnected=_on_reconnect,
+            on_disconnected=_on_disconnect,
         )
         await stream_mgr.start()
 
@@ -241,12 +307,20 @@ async def run_engine_worker() -> None:
         while not stop_event.is_set():
             if binance_client and reconciler:
                 try:
-                    await binance_client.sync_clock()
+                    drift_ms = await binance_client.sync_clock()
+                    await engine.record_clock_drift(drift_ms)
                     if exchange_info.needs_refresh():
                         await binance_client.refresh_exchange_info(cfg_mgr.current.symbol_allowlist)
+                    await poll_derivatives_metrics(engine, binance_client, cfg_mgr.current.symbol_allowlist)
                     await reconciler.reconcile(engine.positions, set())
                 except Exception as exc:
                     logger.error("reconciler_loop_error", error=str(exc))
+                    await engine.alerts.send(
+                        AlertSeverity.WARN,
+                        "Reconciler / Clock Sync Error",
+                        str(exc),
+                        dedupe_key="reconciler_loop_error",
+                    )
             try:
                 await asyncio.wait_for(stop_event.wait(), timeout=60.0)
             except asyncio.TimeoutError:

@@ -20,6 +20,7 @@ from trading_system.domain.models import AccountState, Position
 from trading_system.engine.pipeline import TradingEngine
 from trading_system.execution.binance_executor import BinanceExecutor
 from trading_system.execution.simulated_executor import SimulatedExecutor
+from trading_system.observability.alerts import AlertDispatcher
 from trading_system.security.audit import AuditLog
 from trading_system.security.auth import TokenManager, generate_totp_secret, hash_password
 from trading_system.security.crypto import SecretBox, generate_master_key, redact_secret
@@ -168,6 +169,7 @@ class AppState:
             exchange_info=self.exchange_info,
             account=self.mode_accounts[TradingMode.PAPER],
             executor=self.paper_executor,
+            alert_dispatcher=AlertDispatcher.from_settings(self.settings),
             audit_log=self.audit_log,
             broadcast_fn=self.ws_hub.broadcast,
         )

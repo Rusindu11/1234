@@ -66,6 +66,7 @@ ML_FEATURE_NAMES: tuple[str, ...] = (
     "oi_delta_pct",
     "long_short_ratio",
     "htf_trend_dir",
+    "basis_bps",
 )
 
 # Canonical class ordering for 3-class triple-barrier target
@@ -96,6 +97,7 @@ def feature_snapshot_to_vector(features: FeatureSnapshot) -> np.ndarray:
             float(features.oi_delta_pct),
             float(features.long_short_ratio),
             float(features.htf_trend_dir),
+            float(features.basis_bps),
         ],
         dtype=np.float64,
     )
@@ -145,6 +147,7 @@ def build_training_dataframe(
         "funding_zscore": 0.0001 / 0.0003,
         "oi_delta_pct": 0.0,
         "long_short_ratio": 1.0,
+        "basis_bps": 0.0,
     }
     for col, val in defaults.items():
         if microstructure_overrides is not None and col in microstructure_overrides.columns:

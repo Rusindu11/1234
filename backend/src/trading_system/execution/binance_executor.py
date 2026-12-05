@@ -23,6 +23,10 @@ from trading_system.logging_setup import get_logger
 logger = get_logger(__name__)
 
 
+class DuplicateOrderError(RuntimeError):
+    """Raised when a deterministic clientOrderId has already been submitted to Binance."""
+
+
 class BinanceExecutor(BaseExecutor):
     """Executes orders on Binance Testnet or Live (when unlocked) via BinanceFuturesClient."""
 
@@ -59,10 +63,14 @@ class BinanceExecutor(BaseExecutor):
         close_side = Side.SELL if signal.direction == SignalDirection.LONG else Side.BUY
         pos_side = self._position_side_for(signal.direction)
 
+        # 1. POST_ONLY LIMIT entry (timeInForce=GTX) with strict clientOrderId duplicate protection
+        entry_cid = build_deterministic_client_order_id("EXEC", sym, signal.signal_id, "ENT")
+        if entry_cid in self.tracked_client_order_ids:
+            raise DuplicateOrderError(f"Duplicate entry order blocked for clientOrderId={entry_cid}")
+        self.tracked_client_order_ids.add(entry_cid)
+
         await self.client.set_leverage(sym, leverage, cfg.leverage_cap)
 
-        # 1. POST_ONLY LIMIT entry (timeInForce=GTX)
-        entry_cid = build_deterministic_client_order_id("EXEC", sym, signal.signal_id, "ENT")
         entry_req = OrderRequest(
             symbol=sym,
             side=entry_side,
@@ -78,7 +86,17 @@ class BinanceExecutor(BaseExecutor):
             allowlist=cfg.symbol_allowlist,
             position_mode=cfg.position_mode,
         )
-        self.tracked_client_order_ids.add(entry_cid)
+
+        # Partial fill awareness: capture actual filled quantity & avg price if exchange filled immediately
+        raw_exec_qty = Decimal(str(entry_resp.get("executedQty", "0") or "0"))
+        raw_avg_px = float(entry_resp.get("avgPrice", 0.0) or 0.0)
+        entry_status_str = str(entry_resp.get("status", "NEW"))
+        try:
+            entry_status = OrderStatus(entry_status_str)
+        except ValueError:
+            entry_status = OrderStatus.NEW
+        effective_qty = raw_exec_qty if raw_exec_qty > 0 else quantity
+        effective_entry_px = raw_avg_px if raw_avg_px > 0 else signal.entry_price
 
         # 2. Protective SL: STOP_MARKET closePosition=true via /fapi/v1/algoOrder (NEVER mix with quantity)
         sl_cid = build_deterministic_client_order_id("EXEC", sym, signal.signal_id, "SL")
@@ -125,13 +143,13 @@ class BinanceExecutor(BaseExecutor):
             symbol=sym,
             side=signal.direction,
             position_side=pos_side,
-            quantity=quantity,
+            quantity=effective_qty,
             initial_quantity=quantity,
-            entry_price=signal.entry_price,
-            mark_price=signal.entry_price,
+            entry_price=effective_entry_px,
+            mark_price=effective_entry_px,
             liquidation_price=0.0,
             leverage=leverage,
-            isolated_margin=float(quantity) * signal.entry_price / max(1, leverage),
+            isolated_margin=float(effective_qty) * effective_entry_px / max(1, leverage),
             stop_loss=signal.stop_loss,
             take_profit=signal.take_profit,
             sl_client_order_id=sl_cid,
@@ -151,8 +169,9 @@ class BinanceExecutor(BaseExecutor):
                 side=entry_side,
                 order_type=OrderType.LIMIT,
                 position_side=pos_side,
-                status=OrderStatus.NEW,
+                status=entry_status,
                 quantity=quantity,
+                filled_qty=raw_exec_qty,
                 price=Decimal(str(signal.entry_price)),
             ),
             OrderRecord(
@@ -181,6 +200,73 @@ class BinanceExecutor(BaseExecutor):
             ),
         ]
         return pos, records
+
+    async def on_order_trade_update(self, order_data: dict[str, object]) -> dict[str, object]:
+        """Synchronize local position quantity and ensure protective Algo SL/TP on PARTIALLY_FILLED / FILLED events."""
+        sym = str(order_data.get("s", "")).upper()
+        status = str(order_data.get("X", ""))
+        cum_filled = Decimal(str(order_data.get("z", "0") or "0"))
+        avg_px = float(order_data.get("ap", 0.0) or 0.0)
+        is_reduce = bool(order_data.get("R", False))
+
+        pos = self.positions.get(sym)
+        if pos is None or is_reduce or status not in ("PARTIALLY_FILLED", "FILLED") or cum_filled <= 0:
+            return {"synced": False, "symbol": sym, "status": status}
+
+        pos.quantity = cum_filled
+        if avg_px > 0:
+            pos.entry_price = avg_px
+
+        # Safety net: if a partial fill arrived before protective SL/TP was attached, attach immediately via /fapi/v1/algoOrder
+        attached: list[str] = []
+        cfg = self.config_manager.current
+        close_side = Side.SELL if pos.side == SignalDirection.LONG else Side.BUY
+        if not pos.sl_client_order_id and pos.stop_loss > 0:
+            sl_cid = build_deterministic_client_order_id("EXEC", sym, pos.position_id, "SLPF")
+            if sl_cid not in self.tracked_client_order_ids:
+                sl_req = OrderRequest(
+                    symbol=sym,
+                    side=close_side,
+                    order_type=OrderType.STOP_MARKET,
+                    trigger_price=Decimal(str(pos.stop_loss)),
+                    position_side=pos.position_side,
+                    close_position=True,
+                    working_type="MARK_PRICE",
+                    price_protect=True,
+                    client_order_id=sl_cid,
+                )
+                await self.client.place_order(sl_req, allowlist=cfg.symbol_allowlist, position_mode=cfg.position_mode)
+                self.tracked_client_order_ids.add(sl_cid)
+                pos.sl_client_order_id = sl_cid
+                attached.append("SL")
+
+        if not pos.tp_client_order_id and pos.take_profit > 0:
+            tp_cid = build_deterministic_client_order_id("EXEC", sym, pos.position_id, "TPPF")
+            if tp_cid not in self.tracked_client_order_ids:
+                tp_req = OrderRequest(
+                    symbol=sym,
+                    side=close_side,
+                    order_type=OrderType.TAKE_PROFIT_MARKET,
+                    trigger_price=Decimal(str(pos.take_profit)),
+                    position_side=pos.position_side,
+                    close_position=True,
+                    working_type="MARK_PRICE",
+                    price_protect=True,
+                    client_order_id=tp_cid,
+                )
+                await self.client.place_order(tp_req, allowlist=cfg.symbol_allowlist, position_mode=cfg.position_mode)
+                self.tracked_client_order_ids.add(tp_cid)
+                pos.tp_client_order_id = tp_cid
+                attached.append("TP")
+
+        logger.info(
+            "partial_fill_synced",
+            symbol=sym,
+            status=status,
+            filled_qty=str(cum_filled),
+            attached_protections=attached,
+        )
+        return {"synced": True, "symbol": sym, "filled_qty": str(cum_filled), "attached": attached}
 
     async def replace_stop_loss(self, position: Position, new_stop_loss: float) -> OrderRecord:
         """CRITICAL SAFETY RULE: Place the NEW stop FIRST, then cancel the OLD stop so position is NEVER unprotected."""

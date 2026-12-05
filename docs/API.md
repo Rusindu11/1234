@@ -58,8 +58,9 @@ High-risk endpoints additionally require a valid **TOTP 2FA** code (`totp_code`)
 | `POST` | `/api/v1/news/ingest` | Ingest and deterministically score a news headline (broadcasts WebSocket alert if critical shock detected). |
 | `POST` | `/api/v1/news/macro-events` | Schedule a high-impact macro blackout window (default ±15m around release). |
 | `POST` | `/api/v1/news/poll` | Trigger an on-demand poll of configured RSS feeds and optional CryptoPanic API. |
-| `GET` | `/api/v1/market` | Latest microstructure metrics per symbol (OBI, aggTrade flow, VPIN, spread bps, funding z-score, OI delta). |
-| `POST` | `/api/v1/backtest/run` | Runs the shared backtest engine on `{symbol, bars, initial_equity}` and returns performance metrics. |
+| `GET` | `/api/v1/market` | Latest microstructure & derivatives metrics per symbol (OBI, aggTrade flow, VPIN, spread bps, funding z-score, OI delta, futures basis bps). |
+| `POST` | `/api/v1/backtest/run` | Runs the shared backtest engine on `{symbol, bars, initial_equity}` with maker/taker fees, slippage, and funding. |
+| `POST` | `/api/v1/backtest/walk-forward` | Runs rolling out-of-sample Walk-Forward backtesting (trains ML strictly on past train fold, evaluates OOS with real fees, funding & slippage). |
 
 ## 7. Audited Config, Key Rotation & Logs
 

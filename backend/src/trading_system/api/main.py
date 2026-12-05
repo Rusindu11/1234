@@ -19,6 +19,7 @@ from trading_system.agents.ml_quant import MLTrainingPipeline
 from trading_system.api.preview_ui import PREVIEW_HTML
 from trading_system.api.state import AppState
 from trading_system.backtest.engine import BacktestEngine
+from trading_system.backtest.validation import run_walk_forward_backtest
 from trading_system.config import Settings
 from trading_system.domain.enums import AlertSeverity, ExecutionMode, Regime, SignalDirection, TradingMode
 from trading_system.domain.models import AgentVote, Candle, TradeSignal
@@ -127,6 +128,13 @@ class GoLiveUnlockRequest(BaseModel):
 class BacktestRunRequest(BaseModel):
     symbol: str = "ETHUSDT"
     bars: int = Field(default=150, ge=50, le=2000)
+    initial_equity: float = Field(default=10_000.0, gt=0)
+
+
+class WalkForwardBacktestRequest(BaseModel):
+    symbol: str = "ETHUSDT"
+    bars: int = Field(default=300, ge=180, le=2000)
+    n_folds: int = Field(default=3, ge=2, le=6)
     initial_equity: float = Field(default=10_000.0, gt=0)
 
 
@@ -722,6 +730,7 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
                 "funding_zscore": f.funding_zscore,
                 "oi_delta_pct": f.oi_delta_pct,
                 "long_short_ratio": f.long_short_ratio,
+                "basis_bps": f.basis_bps,
             }
             for sym, f in state.engine.latest_features.items()
         }
@@ -824,6 +833,49 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
             "total_fees_usdt": res.total_fees_usdt,
             "total_funding_usdt": res.total_funding_usdt,
         }
+
+    @app.post("/api/v1/backtest/walk-forward")
+    async def run_walk_forward_endpoint(
+        body: WalkForwardBacktestRequest,
+        user: str = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        sym = body.symbol.upper()
+        t0 = 1_750_000_000_000
+        step_ms = 3_600_000
+        price = 3000.0 if sym == "ETHUSDT" else (65000.0 if sym == "BTCUSDT" else 150.0)
+        candles: list[Candle] = []
+        for i in range(body.bars):
+            cycle = (i // 30) % 3
+            drift_pct = (0.004 if cycle == 0 else (-0.004 if cycle == 1 else 0.0005)) + 0.0012 * math.sin(i / 4.0)
+            o = price
+            c = max(1.0, o * (1.0 + drift_pct))
+            candles.append(
+                Candle(
+                    symbol=sym,
+                    interval="1h",
+                    open_time=t0 + i * step_ms,
+                    close_time=t0 + (i + 1) * step_ms - 1,
+                    open=round(o, 4),
+                    high=round(max(o, c) * 1.0035, 4),
+                    low=round(min(o, c) * 0.9965, 4),
+                    close=round(c, 4),
+                    volume=1200.0,
+                    is_closed=True,
+                )
+            )
+            price = c
+
+        cfg = state.config_manager.current
+        bt = BacktestEngine(exchange_info=state.exchange_info, config=cfg)
+        summary = await run_walk_forward_backtest(
+            bt,
+            sym,
+            candles,
+            cfg,
+            n_folds=body.n_folds,
+            initial_equity=body.initial_equity,
+        )
+        return summary.to_dict()
 
     # --- Logs (Rejections, Alerts, Hash-Chained Audit Log) ---
 

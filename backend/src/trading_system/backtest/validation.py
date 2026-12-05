@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 
-from trading_system.backtest.engine import BacktestEngine, BacktestMetrics, SignalProducer
-from trading_system.domain.models import Candle
+from trading_system.backtest.engine import BacktestEngine, BacktestMetrics, SignalProducer, compute_performance_metrics
+from trading_system.config import RiskAndTradingConfig
+from trading_system.domain.models import Candle, ClosedTrade
 
 
 @dataclass
@@ -150,3 +152,171 @@ async def run_stress_tests(
         )
     )
     return results
+
+
+@dataclass
+class WalkForwardFoldResult:
+    fold_index: int
+    train_bars: int
+    test_bars: int
+    ml_model_loaded: bool
+    oos_return_pct: float
+    oos_max_drawdown_pct: float
+    oos_trades: int
+    oos_fees_usdt: float
+    oos_funding_usdt: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "fold_index": self.fold_index,
+            "train_bars": self.train_bars,
+            "test_bars": self.test_bars,
+            "ml_model_loaded": self.ml_model_loaded,
+            "oos_return_pct": round(self.oos_return_pct, 4),
+            "oos_max_drawdown_pct": round(self.oos_max_drawdown_pct, 4),
+            "oos_trades": self.oos_trades,
+            "oos_fees_usdt": round(self.oos_fees_usdt, 4),
+            "oos_funding_usdt": round(self.oos_funding_usdt, 4),
+        }
+
+
+@dataclass
+class WalkForwardBacktestSummary:
+    symbol: str
+    n_folds: int
+    embargo_bars: int
+    initial_equity: float
+    final_equity: float
+    oos_total_return_pct: float
+    oos_sharpe_ratio: float
+    oos_profit_factor: float
+    oos_max_drawdown_pct: float
+    oos_win_rate: float
+    oos_total_trades: int
+    oos_total_fees_usdt: float
+    oos_total_funding_usdt: float
+    folds: list[WalkForwardFoldResult] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "symbol": self.symbol,
+            "n_folds": self.n_folds,
+            "embargo_bars": self.embargo_bars,
+            "initial_equity": self.initial_equity,
+            "final_equity": round(self.final_equity, 4),
+            "oos_total_return_pct": round(self.oos_total_return_pct, 4),
+            "oos_sharpe_ratio": round(self.oos_sharpe_ratio, 4),
+            "oos_profit_factor": round(self.oos_profit_factor, 4),
+            "oos_max_drawdown_pct": round(self.oos_max_drawdown_pct, 4),
+            "oos_win_rate": round(self.oos_win_rate, 4),
+            "oos_total_trades": self.oos_total_trades,
+            "oos_total_fees_usdt": round(self.oos_total_fees_usdt, 4),
+            "oos_total_funding_usdt": round(self.oos_total_funding_usdt, 4),
+            "folds": [f.to_dict() for f in self.folds],
+        }
+
+
+async def run_walk_forward_backtest(
+    engine: BacktestEngine,
+    symbol: str,
+    candles: list[Candle],
+    cfg: RiskAndTradingConfig,
+    *,
+    n_folds: int = 3,
+    train_ratio: float = 0.55,
+    embargo_bars: int = 5,
+    initial_equity: float = 10_000.0,
+    funding_rate_per_8h: float = 0.0001,
+) -> WalkForwardBacktestSummary:
+    """Realistic rolling Walk-Forward backtest: trains ML on past window, tests OOS with real fees, funding & slippage."""
+    from trading_system.agents.meta_controller import MetaController
+    from trading_system.agents.ml_quant import MLQuantAgent, MLTrainingPipeline
+
+    n = len(candles)
+    if n < 180:
+        raise ValueError(f"Walk-forward backtest requires at least 180 candles, got {n}")
+
+    initial_train_end = max(100, int(n * train_ratio))
+    remaining = n - initial_train_end - embargo_bars
+    if remaining < n_folds * 30:
+        raise ValueError("Insufficient out-of-sample bars for requested n_folds")
+    fold_test_len = remaining // n_folds
+
+    equity = initial_equity
+    combined_curve: list[float] = [initial_equity]
+    all_trades: list[ClosedTrade] = []
+    fold_results: list[WalkForwardFoldResult] = []
+
+    for f_idx in range(n_folds):
+        test_start = initial_train_end + embargo_bars + f_idx * fold_test_len
+        test_end = min(n, test_start + fold_test_len)
+        train_end = test_start - embargo_bars
+        train_slice = candles[:train_end]
+        # Provide 25-bar causal warmup context before test_start so features compute from bar 0 of test
+        warmup_start = max(0, test_start - 25)
+        test_slice = candles[warmup_start:test_end]
+
+        ml_agent = MLQuantAgent()
+        ml_loaded = False
+        try:
+            pipe = MLTrainingPipeline(n_splits=3, random_state=42 + f_idx)
+            bundle = pipe.train_from_candles(
+                symbol=symbol.upper(),
+                candles=train_slice,
+                version=f"wf_f{f_idx + 1}",
+            )
+            ml_agent.load_champion(bundle)
+            ml_loaded = True
+        except ValueError:
+            ml_loaded = False
+
+        mc = MetaController(ml_agent=ml_agent)
+
+        def _producer(feat, _candle, _mc=mc):
+            return _mc.evaluate(feat, cfg).signal
+
+        # Apply realistic 8h funding schedule across test bars
+        funding_schedule = {i: funding_rate_per_8h for i in range(0, len(test_slice), 16)}
+        metrics: BacktestMetrics = await engine.run(
+            symbol.upper(),
+            test_slice,
+            _producer,
+            initial_equity=equity,
+            funding_schedule=funding_schedule,
+        )
+
+        equity = metrics.final_equity
+        if len(metrics.equity_curve) > 1:
+            combined_curve.extend(metrics.equity_curve[1:])
+        all_trades.extend(metrics.trades)
+        fold_results.append(
+            WalkForwardFoldResult(
+                fold_index=f_idx + 1,
+                train_bars=len(train_slice),
+                test_bars=test_end - test_start,
+                ml_model_loaded=ml_loaded,
+                oos_return_pct=metrics.total_return_pct,
+                oos_max_drawdown_pct=metrics.max_drawdown_pct,
+                oos_trades=metrics.total_trades,
+                oos_fees_usdt=metrics.total_fees_usdt,
+                oos_funding_usdt=metrics.total_funding_usdt,
+            )
+        )
+
+    agg = compute_performance_metrics(initial_equity, combined_curve, all_trades)
+    return WalkForwardBacktestSummary(
+        symbol=symbol.upper(),
+        n_folds=n_folds,
+        embargo_bars=embargo_bars,
+        initial_equity=initial_equity,
+        final_equity=agg.final_equity,
+        oos_total_return_pct=agg.total_return_pct,
+        oos_sharpe_ratio=agg.sharpe_ratio,
+        oos_profit_factor=agg.profit_factor,
+        oos_max_drawdown_pct=agg.max_drawdown_pct,
+        oos_win_rate=agg.win_rate,
+        oos_total_trades=agg.total_trades,
+        oos_total_fees_usdt=agg.total_fees_usdt,
+        oos_total_funding_usdt=agg.total_funding_usdt,
+        folds=fold_results,
+    )

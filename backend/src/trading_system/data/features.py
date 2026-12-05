@@ -41,6 +41,8 @@ class FeatureSnapshot:
     long_short_ratio: float
     # Multi-timeframe context
     htf_trend_dir: float  # -1..+1 from 1h/15m
+    # Perpetual futures basis: (mark_price - index_price) / index_price in bps
+    basis_bps: float = 0.0
 
 
 def compute_order_book_imbalance(ob: OrderBookSnapshot | None, levels: int = 10) -> float:
@@ -207,6 +209,14 @@ def build_feature_snapshot(
             * 100.0
         )
 
+    basis_bps = 0.0
+    if market_context and market_context.index_price > 0 and market_context.mark_price > 0:
+        basis_bps = (
+            (market_context.mark_price - market_context.index_price)
+            / market_context.index_price
+            * 10_000.0
+        )
+
     funding_z = 0.0
     if funding_history and len(funding_history) >= 5:
         arr = np.array(funding_history, dtype=float)
@@ -240,4 +250,5 @@ def build_feature_snapshot(
         oi_delta_pct=oi_delta_pct,
         long_short_ratio=ls_ratio,
         htf_trend_dir=htf_dir,
+        basis_bps=round(basis_bps, 4),
     )

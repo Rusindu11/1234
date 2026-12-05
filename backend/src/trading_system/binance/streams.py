@@ -34,6 +34,7 @@ class BinanceStreamManager:
         on_market_event: StreamHandler,
         on_user_event: StreamHandler,
         on_reconnected: Callable[[], Awaitable[None]] | None = None,
+        on_disconnected: Callable[[str], Awaitable[None]] | None = None,
         listen_key_keepalive_sec: int = 1800,  # 30 minutes
     ) -> None:
         self.ws_base_url = ws_base_url.rstrip("/")
@@ -42,6 +43,7 @@ class BinanceStreamManager:
         self.on_market_event = on_market_event
         self.on_user_event = on_user_event
         self.on_reconnected = on_reconnected
+        self.on_disconnected = on_disconnected
         self.listen_key_keepalive_sec = listen_key_keepalive_sec
         self._running = False
         self._tasks: list[asyncio.Task] = []
@@ -103,6 +105,8 @@ class BinanceStreamManager:
                 delay = compute_backoff_seconds(attempt)
                 attempt += 1
                 logger.warning("market_ws_disconnected", error=str(exc), backoff_sec=delay)
+                if self.on_disconnected:
+                    await self.on_disconnected(f"Market WebSocket disconnected: {exc}")
                 await asyncio.sleep(delay)
 
     async def _keepalive_loop(self) -> None:

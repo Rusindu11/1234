@@ -107,6 +107,41 @@ class TradingEngine:
         self._accepting_new_signals = True
         self._in_flight_orders = 0
         self._exchange_outage = False
+        self._ws_disconnected = False
+        self.max_market_data_age_sec = 120.0
+
+    def is_market_data_stale(self, symbol: str, *, now: datetime | None = None) -> bool:
+        """Return True if live market WebSocket is disconnected or MarketContext is older than max_market_data_age_sec."""
+        if self._ws_disconnected:
+            return True
+        ctx = self.latest_contexts.get(symbol.upper())
+        if ctx is None:
+            return False
+        ts = now or datetime.now(timezone.utc)
+        ctx_ts = ctx.timestamp if ctx.timestamp.tzinfo else ctx.timestamp.replace(tzinfo=timezone.utc)
+        age_sec = (ts - ctx_ts).total_seconds()
+        return age_sec > self.max_market_data_age_sec
+
+    async def set_ws_disconnected(self, disconnected: bool, reason: str = "") -> None:
+        self._ws_disconnected = disconnected
+        if disconnected:
+            await self.alerts.send(
+                AlertSeverity.WARN,
+                "Market WebSocket Disconnected",
+                reason or "New entries blocked until stream reconnects and reconciles.",
+                dedupe_key="ws_disconnected",
+            )
+
+    async def record_clock_drift(self, drift_ms: float) -> None:
+        self.clock_monitor.last_drift_ms = abs(int(drift_ms))
+        self.metrics.clock_drift_gauge.set(self.clock_monitor.last_drift_ms)
+        if self.clock_monitor.is_drift_exceeded:
+            await self.alerts.send(
+                AlertSeverity.CRITICAL,
+                "Clock Drift Exceeded",
+                f"Server clock drift {drift_ms:.0f}ms exceeds safety limit ({self.clock_monitor.max_drift_ms}ms); new entries blocked.",
+                dedupe_key="clock_drift_exceeded",
+            )
 
     @property
     def positions(self) -> dict[str, Position]:
@@ -246,6 +281,7 @@ class TradingEngine:
             cfg,
             effective_capital_cap_usdt=self._effective_capital_cap(),
             clock_drift_exceeded=self.clock_monitor.is_drift_exceeded,
+            stale_data=self.is_market_data_stale(sym, now=now),
             exchange_outage=self._exchange_outage,
             now=now,
         )
@@ -298,6 +334,7 @@ class TradingEngine:
             cfg,
             effective_capital_cap_usdt=self._effective_capital_cap(),
             clock_drift_exceeded=self.clock_monitor.is_drift_exceeded,
+            stale_data=self.is_market_data_stale(item.signal.symbol, now=now),
             exchange_outage=self._exchange_outage,
             now=now,
         )

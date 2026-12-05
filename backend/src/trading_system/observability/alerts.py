@@ -37,6 +37,19 @@ class AlertDispatcher:
         self._last_sent: dict[str, float] = {}
         self.history: list[AlertEvent] = []
 
+    @classmethod
+    def from_settings(cls, settings: Any) -> AlertDispatcher:
+        """Build an AlertDispatcher wired to Telegram, Discord, and FCM from runtime Settings."""
+        raw_tokens = getattr(settings, "fcm_device_tokens", "") or ""
+        fcm_tokens = [t.strip() for t in raw_tokens.split(",") if t.strip()]
+        return cls(
+            fcm_server_key=getattr(settings, "fcm_server_key", "") or "",
+            fcm_tokens=fcm_tokens,
+            telegram_bot_token=getattr(settings, "telegram_bot_token", "") or "",
+            telegram_chat_id=getattr(settings, "telegram_chat_id", "") or "",
+            discord_webhook_url=getattr(settings, "discord_webhook_url", "") or "",
+        )
+
     async def send(
         self,
         severity: AlertSeverity,

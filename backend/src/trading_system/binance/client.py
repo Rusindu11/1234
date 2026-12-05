@@ -495,3 +495,21 @@ class BinanceFuturesClient:
     async def get_open_algo_orders(self, symbol: str | None = None) -> list[dict[str, Any]]:
         params = {"symbol": symbol.upper()} if symbol else {}
         return await self._request("GET", "/fapi/v1/openAlgoOrders", params, signed=True, weight=5)
+
+    async def get_open_interest(self, symbol: str) -> dict[str, Any]:
+        """Fetch live Open Interest for a USD-M Futures perpetual contract."""
+        return await self._request("GET", "/fapi/v1/openInterest", {"symbol": symbol.upper()}, signed=False, weight=1)
+
+    async def get_premium_index(self, symbol: str) -> dict[str, Any]:
+        """Fetch live markPrice, indexPrice, and lastFundingRate (used for Futures Basis)."""
+        return await self._request("GET", "/fapi/v1/premiumIndex", {"symbol": symbol.upper()}, signed=False, weight=1)
+
+    async def get_long_short_ratio(self, symbol: str, period: str = "5m") -> list[dict[str, Any]]:
+        """Fetch global Long/Short account ratio for positioning analysis."""
+        return await self._request(
+            "GET",
+            "/futures/data/globalLongShortAccountRatio",
+            {"symbol": symbol.upper(), "period": period, "limit": 1},
+            signed=False,
+            weight=1,
+        )
