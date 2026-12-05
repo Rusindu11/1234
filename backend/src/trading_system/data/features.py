@@ -141,12 +141,14 @@ def compute_technical_frame(df: pd.DataFrame) -> pd.DataFrame:
     out["atr"] = tr.ewm(alpha=1.0 / 14.0, adjust=False).mean()
     out["atr_pct"] = out["atr"] / close.replace(0, np.nan)
 
-    # RSI(14)
+    # RSI(14) — handle zero-loss rallies (RSI=100) and zero-gain selloffs (RSI=0) accurately
     delta = close.diff()
     gain = delta.clip(lower=0.0).ewm(alpha=1.0 / 14.0, adjust=False).mean()
     loss = (-delta.clip(upper=0.0)).ewm(alpha=1.0 / 14.0, adjust=False).mean()
     rs = gain / loss.replace(0, np.nan)
-    out["rsi"] = (100.0 - (100.0 / (1.0 + rs))).fillna(50.0)
+    rsi = 100.0 - (100.0 / (1.0 + rs))
+    rsi = np.where((loss == 0) & (gain > 0), 100.0, np.where((gain == 0) & (loss > 0), 0.0, rsi))
+    out["rsi"] = pd.Series(rsi, index=out.index).fillna(50.0)
 
     # ADX(14)
     up_move = high.diff()

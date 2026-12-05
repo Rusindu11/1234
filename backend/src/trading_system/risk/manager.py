@@ -312,6 +312,26 @@ class RiskManager:
         )
         r_mult = move / r_dist
 
+        # Early Profit-Lock: once trade reaches +0.5R, lock SL above breakeven (+0.12R) so winners don't become losers
+        if r_mult >= 0.50:
+            lock_price = (
+                pos.entry_price + 0.12 * r_dist
+                if pos.side == SignalDirection.LONG
+                else pos.entry_price - 0.12 * r_dist
+            )
+            should_lock = (
+                (pos.side == SignalDirection.LONG and lock_price > pos.stop_loss)
+                or (pos.side == SignalDirection.SHORT and lock_price < pos.stop_loss)
+            )
+            if should_lock:
+                actions.append(
+                    ExitManagementAction(
+                        action="TRAIL_SL",
+                        new_stop_loss=lock_price,
+                        reason=f"Hit +0.5R: lock profit SL at {lock_price:.4f} (+0.12R)",
+                    )
+                )
+
         # Partial exit 1: 33% at +1R and move SL to breakeven
         if not pos.partial_tp1_hit and r_mult >= 1.0:
             reduce_qty = floor_qty(pos.initial_quantity * Decimal("0.33"), sf.step_size)

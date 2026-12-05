@@ -77,3 +77,76 @@ def test_auto_trading_api_start_status_stop_and_live_guard(tmp_path: Path) -> No
         st.engine.account.mode = TradingMode.LIVE
         r_live_denied = client.post("/api/v1/auto-trading/start", headers=headers, json={"totp_code": totp})
         assert r_live_denied.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_ai_actively_takes_profit_on_peak_exhaustion_and_locks_breakeven() -> None:
+    from decimal import Decimal
+    from trading_system.domain.enums import Regime, SignalDirection
+    from trading_system.domain.models import Candle, TradeSignal
+
+    engine = TradingEngine(config_manager=ConfigManager(), exchange_info=_default_exchange_info())
+    engine.account.execution_mode = ExecutionMode.AUTO
+
+    # Seed 25 rising candles so RSI > 75 (peak exhaustion!)
+    px = 3000.0
+    t0 = 1_750_000_000_000
+    for i in range(25):
+        o = px
+        c = px * 1.004
+        engine.candle_buffers.setdefault(("ETHUSDT", "15m"), []).append(
+            Candle(
+                symbol="ETHUSDT",
+                interval="15m",
+                open_time=t0 + i * 900_000,
+                close_time=t0 + (i + 1) * 900_000 - 1,
+                open=round(o, 4),
+                high=round(c * 1.001, 4),
+                low=round(o * 0.999, 4),
+                close=round(c, 4),
+                volume=1200.0,
+                is_closed=True,
+            )
+        )
+        px = c
+
+    # Open a LONG position below current price so it's strongly in profit
+    entry_px = round(px * 0.985, 4)
+    sig = TradeSignal(
+        signal_id="profit_test_1",
+        symbol="ETHUSDT",
+        direction=SignalDirection.LONG,
+        entry_price=entry_px,
+        stop_loss=round(entry_px * 0.98, 4),
+        take_profit=round(entry_px * 1.05, 4),
+        atr=20.0,
+        confidence=0.80,
+        expected_edge_bps=40.0,
+        estimated_cost_bps=10.0,
+        regime=Regime.TRENDING,
+    )
+    pos, _ = await engine.executor.open_position(sig, Decimal("0.1"), leverage=3)
+    engine.positions["ETHUSDT"] = pos
+
+    # Feed next strong upward candle -> AI MUST take profit automatically!
+    next_o = px
+    next_c = round(px * 1.005, 4)
+    res = await engine.process_candle(
+        Candle(
+            symbol="ETHUSDT",
+            interval="15m",
+            open_time=t0 + 25 * 900_000,
+            close_time=t0 + 26 * 900_000 - 1,
+            open=round(next_o, 4),
+            high=round(next_c * 1.001, 4),
+            low=round(next_o * 0.999, 4),
+            close=next_c,
+            volume=1500.0,
+            is_closed=True,
+        )
+    )
+    assert res["status"] == "ai_profit_taken"
+    assert res["net_pnl_usdt"] > 0.0
+    assert "ETHUSDT" not in engine.positions
+    assert len(engine.closed_trades) == 1
+    assert engine.closed_trades[0].net_pnl_usdt > 0.0

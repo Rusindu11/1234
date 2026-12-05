@@ -20,6 +20,7 @@ from trading_system.domain.enums import (
     ApprovalStatus,
     ExecutionMode,
     RejectionCode,
+    SignalDirection,
     TradingMode,
 )
 from trading_system.domain.models import (
@@ -267,6 +268,33 @@ class TradingEngine:
             if meta_dec.rejection:
                 self._record_rejection(meta_dec.rejection)
             return {"status": "black_swan", "playbook": pb}
+
+        # 5b. Active AI Profit-Taking: if open position is in net profit (> 0.25% after fees)
+        # and AI flips opposite OR RSI reaches exhaustion, close and book profit immediately!
+        pos = self.positions.get(sym)
+        if pos is not None and pos.entry_price > 0:
+            fav_move_pct = (
+                (candle.close - pos.entry_price) / pos.entry_price
+                if pos.side == SignalDirection.LONG
+                else (pos.entry_price - candle.close) / pos.entry_price
+            )
+            if fav_move_pct >= 0.0025:
+                ai_reversed = meta_dec.signal is not None and meta_dec.signal.direction != pos.side
+                rsi_exhausted = (
+                    (pos.side == SignalDirection.LONG and features.rsi >= 72.0)
+                    or (pos.side == SignalDirection.SHORT and features.rsi <= 28.0)
+                )
+                if ai_reversed or rsi_exhausted:
+                    reason = "AI_PROFIT_TAKE_REVERSAL" if ai_reversed else "AI_PROFIT_TAKE_EXHAUSTION"
+                    pos.mark_price = candle.close
+                    profit_trade = await self.executor.close_position(pos, reason=reason)
+                    await self.on_closed_trade(profit_trade)
+                    return {
+                        "status": "ai_profit_taken",
+                        "trade_id": profit_trade.trade_id,
+                        "net_pnl_usdt": profit_trade.net_pnl_usdt,
+                        "reason": reason,
+                    }
 
         if meta_dec.signal is None:
             if meta_dec.rejection:

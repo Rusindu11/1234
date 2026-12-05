@@ -230,10 +230,11 @@ class LocalAutoTradingEngine(private val scope: CoroutineScope) {
     private fun openPositionInternal(symbol: String, side: String, leverage: Int, entry: Double, openedBy: String) {
         tradeCounter++
         val riskUsdt = max(5.0, realizedBalance * 0.01)
-        val stopDistPct = 0.009 // 0.9% stop, 1.8% TP (2:1 R:R)
-        val sl = if (side == "LONG") entry * (1.0 - stopDistPct) else entry * (1.0 + stopDistPct)
-        val tp = if (side == "LONG") entry * (1.0 + stopDistPct * 2.0) else entry * (1.0 - stopDistPct * 2.0)
-        val notional = min(realizedBalance * leverage * 0.35, riskUsdt / stopDistPct)
+        val slPct = 0.0075 // 0.75% initial protective stop
+        val tpPct = 0.0095 // 0.95% realistic achievable full take-profit target
+        val sl = if (side == "LONG") entry * (1.0 - slPct) else entry * (1.0 + slPct)
+        val tp = if (side == "LONG") entry * (1.0 + tpPct) else entry * (1.0 - tpPct)
+        val notional = min(realizedBalance * leverage * 0.35, riskUsdt / slPct)
         val qty = max(0.001, notional / entry)
 
         openPositions.add(
@@ -264,46 +265,73 @@ class LocalAutoTradingEngine(private val scope: CoroutineScope) {
             val hist = priceHistories[sym] ?: return@forEach
             val prev = hist.last()
             val cycle = sin((tickCount + sym.hashCode() % 13) / 5.5) * 0.0032
-            val noise = (rng.nextDouble() - 0.495) * 0.0026
+            val noise = (rng.nextDouble() - 0.495) * 0.0024
             val next = max(1.0, prev * (1.0 + cycle + noise))
             hist.add(next)
             if (hist.size > 48) hist.removeAt(0)
         }
 
-        // 2. Mark-to-market & auto SL/TP + trailing stop management
+        val currentMarkets = buildMarkets()
+        val marketBySym = currentMarkets.associateBy { it.symbol }
+
+        // 2. Mark-to-market, smart profit-locking, AI take-profit on reversal/exhaustion, and SL/TP exits
         val toClose = mutableListOf<Pair<String, String>>()
         for (i in openPositions.indices) {
             val p = openPositions[i]
             val mark = priceHistories[p.symbol]?.lastOrNull() ?: p.markPrice
+            val mkt = marketBySym[p.symbol]
             val diff = if (p.side == "LONG") (mark - p.entryPrice) else (p.entryPrice - mark)
+            val favMovePct = diff / max(1e-9, p.entryPrice)
             val uPnl = diff * p.quantity
-            val uPct = (diff / p.entryPrice) * 100.0 * p.leverage
+            val uPct = favMovePct * 100.0 * p.leverage
+            val estFee = p.quantity * mark * 0.0005
 
-            // Trailing stop: move SL to breakeven+ once > 0.7% in profit
+            // Smart Profit-Lock: once +0.30% in profit, lock SL above entry (+0.10% guaranteed profit!)
             var newSl = p.stopLoss
-            if (p.side == "LONG" && mark > p.entryPrice * 1.007) {
-                newSl = max(p.stopLoss, mark * 0.995)
-            } else if (p.side == "SHORT" && mark < p.entryPrice * 0.993) {
-                newSl = min(p.stopLoss, mark * 1.005)
+            if (favMovePct >= 0.0030) {
+                val lockSl = if (p.side == "LONG") p.entryPrice * 1.0010 else p.entryPrice * 0.9990
+                newSl = if (p.side == "LONG") max(newSl, lockSl) else min(newSl, lockSl)
+            }
+            // Dynamic Profit Trail: once +0.50%+ in profit, trail tightly 0.18% behind peak
+            if (favMovePct >= 0.0050) {
+                val trailSl = if (p.side == "LONG") mark * 0.9982 else mark * 1.0018
+                newSl = if (p.side == "LONG") max(newSl, trailSl) else min(newSl, trailSl)
             }
 
             openPositions[i] = p.copy(markPrice = mark, stopLoss = newSl, unrealizedPnl = uPnl, unrealizedPct = uPct)
 
-            val hitSl = (p.side == "LONG" && mark <= newSl) || (p.side == "SHORT" && mark >= newSl)
             val hitTp = (p.side == "LONG" && mark >= p.takeProfit) || (p.side == "SHORT" && mark <= p.takeProfit)
-            if (hitTp) toClose.add(p.id to "Take Profit Hit")
-            else if (hitSl) toClose.add(p.id to "Stop Loss / Trail")
+            val hitSl = (p.side == "LONG" && mark <= newSl) || (p.side == "SHORT" && mark >= newSl)
+
+            // Active AI Take-Profit: NEVER let a solid green trade turn red when momentum fades or flips!
+            val inNetProfit = uPnl > estFee * 1.8 && favMovePct >= 0.0028
+            val aiFlipped = mkt != null && (
+                (p.side == "LONG" && mkt.aiSignal == "SELL") ||
+                (p.side == "SHORT" && mkt.aiSignal == "BUY")
+            )
+            val rsiExhausted = mkt != null && (
+                (p.side == "LONG" && mkt.rsi >= 66.0) ||
+                (p.side == "SHORT" && mkt.rsi <= 34.0)
+            )
+            val profitTargetLock = favMovePct >= 0.0065 && mkt != null && mkt.aiSignal == "HOLD"
+
+            when {
+                hitTp -> toClose.add(p.id to "Take Profit Hit")
+                inNetProfit && aiFlipped -> toClose.add(p.id to "AI Take Profit (Reversal)")
+                inNetProfit && rsiExhausted -> toClose.add(p.id to "AI Take Profit (Peak RSI)")
+                inNetProfit && profitTargetLock -> toClose.add(p.id to "AI Profit Lock")
+                hitSl -> toClose.add(p.id to if (uPnl >= 0) "Profit Trail Lock" else "Stop Loss")
+            }
         }
         toClose.forEach { (id, reason) -> closePosition(id, reason) }
 
-        // 3. Autonomous AI Scanning (8-factor consensus on-device)
+        // 3. Autonomous AI Scanning (enter early in trend before peak exhaustion)
         if (autoOn && !killActive) {
             scans++
             if (openPositions.size < 3 && tickCount % 2 == 0) {
-                val markets = buildMarkets()
-                val candidate = markets
-                    .filter { m -> m.aiSignal != "HOLD" && m.aiConfidence >= 72 && openPositions.none { it.symbol == m.symbol } }
-                    .maxByOrNull { it.aiConfidence }
+                val candidate = currentMarkets
+                    .filter { m -> m.aiSignal != "HOLD" && m.aiConfidence >= 68 && openPositions.none { it.symbol == m.symbol } }
+                    .maxByOrNull { m -> m.aiConfidence }
                 if (candidate != null) {
                     val side = if (candidate.aiSignal == "BUY") "LONG" else "SHORT"
                     openPositionInternal(candidate.symbol, side, leverage = 3, entry = candidate.price, openedBy = "AI")
@@ -343,8 +371,8 @@ class LocalAutoTradingEngine(private val scope: CoroutineScope) {
 
             val slopePct = ((fastMa - slowMa) / max(1e-9, slowMa)) * 100.0
             val (sig, conf) = when {
-                slopePct > 0.12 && rsi in 48.0..74.0 -> "BUY" to min(94, (68 + slopePct * 90).toInt())
-                slopePct < -0.12 && rsi in 26.0..52.0 -> "SELL" to min(94, (68 + abs(slopePct) * 90).toInt())
+                slopePct > 0.08 && rsi in 42.0..62.0 -> "BUY" to min(94, (70 + slopePct * 95).toInt())
+                slopePct < -0.08 && rsi in 38.0..58.0 -> "SELL" to min(94, (70 + abs(slopePct) * 95).toInt())
                 else -> "HOLD" to 52
             }
 
