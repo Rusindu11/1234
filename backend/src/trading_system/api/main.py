@@ -19,13 +19,20 @@ from trading_system.agents.ml_quant import MLTrainingPipeline
 from trading_system.api.preview_ui import PREVIEW_HTML
 from trading_system.api.state import AppState
 from trading_system.backtest.engine import BacktestEngine
-from trading_system.backtest.validation import run_walk_forward_backtest
+from trading_system.backtest.strategy_comparison import compare_ai_strategies
+from trading_system.backtest.validation import (
+    run_block_bootstrap_monte_carlo,
+    run_stress_tests,
+    run_walk_forward_backtest,
+)
 from trading_system.config import Settings
 from trading_system.domain.enums import AlertSeverity, ExecutionMode, Regime, SignalDirection, TradingMode
 from trading_system.domain.models import AgentVote, Candle, TradeSignal
 from trading_system.logging_setup import configure_logging, set_correlation_id
 from trading_system.review.tax_export import export_trades_signed
+from trading_system.risk.portfolio_monitor import build_ai_performance_report, build_portfolio_monitor
 from trading_system.security.auth import totp_provisioning_uri, verify_password, verify_totp
+from trading_system.security.backup_manager import BackupManager
 
 configure_logging()
 
@@ -136,6 +143,11 @@ class WalkForwardBacktestRequest(BaseModel):
     bars: int = Field(default=300, ge=180, le=2000)
     n_folds: int = Field(default=3, ge=2, le=6)
     initial_equity: float = Field(default=10_000.0, gt=0)
+
+
+class BackupRequest(BaseModel):
+    label: str = "manual"
+    totp_code: str
 
 
 def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
@@ -876,6 +888,133 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
             initial_equity=body.initial_equity,
         )
         return summary.to_dict()
+
+    @app.get("/api/v1/ai/performance")
+    async def get_ai_performance(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        return build_ai_performance_report(state.engine.meta_controller, state.engine.model_registry)
+
+    @app.get("/api/v1/risk/portfolio-monitor")
+    async def get_portfolio_monitor(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        mon = build_portfolio_monitor(
+            state.engine.account,
+            state.engine.positions,
+            state.engine.candle_buffers,
+            state.config_manager.current.symbol_allowlist,
+        )
+        return mon.to_dict()
+
+    @app.post("/api/v1/backtest/compare-strategies")
+    async def run_strategy_comparison(body: BacktestRunRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        sym = body.symbol.upper()
+        t0 = 1_750_000_000_000
+        step_ms = 3_600_000
+        price = 3000.0 if sym == "ETHUSDT" else (65000.0 if sym == "BTCUSDT" else 150.0)
+        candles: list[Candle] = []
+        for i in range(body.bars):
+            drift = (price * 0.0025) * math.sin(i / 10.0) + (price * 0.0005)
+            o = price
+            c = max(1.0, o + drift)
+            candles.append(
+                Candle(
+                    symbol=sym,
+                    interval="1h",
+                    open_time=t0 + i * step_ms,
+                    close_time=t0 + (i + 1) * step_ms - 1,
+                    open=round(o, 4),
+                    high=round(max(o, c) * 1.004, 4),
+                    low=round(min(o, c) * 0.996, 4),
+                    close=round(c, 4),
+                    volume=1200.0,
+                    is_closed=True,
+                )
+            )
+            price = c
+
+        cfg = state.config_manager.current
+        bt = BacktestEngine(exchange_info=state.exchange_info, config=cfg)
+        return await compare_ai_strategies(bt, sym, candles, cfg, initial_equity=body.initial_equity)
+
+    @app.post("/api/v1/backtest/stress-and-monte-carlo")
+    async def run_stress_and_monte_carlo(body: BacktestRunRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        sym = body.symbol.upper()
+        t0 = 1_750_000_000_000
+        step_ms = 3_600_000
+        price = 3000.0 if sym == "ETHUSDT" else (65000.0 if sym == "BTCUSDT" else 150.0)
+        candles: list[Candle] = []
+        for i in range(body.bars):
+            drift = (price * 0.002) * math.sin(i / 10.0) + (price * 0.0004)
+            o = price
+            c = max(1.0, o + drift)
+            candles.append(
+                Candle(
+                    symbol=sym,
+                    interval="1h",
+                    open_time=t0 + i * step_ms,
+                    close_time=t0 + (i + 1) * step_ms - 1,
+                    open=round(o, 4),
+                    high=round(max(o, c) * 1.004, 4),
+                    low=round(min(o, c) * 0.996, 4),
+                    close=round(c, 4),
+                    volume=1100.0,
+                    is_closed=True,
+                )
+            )
+            price = c
+
+        cfg = state.config_manager.current
+        bt = BacktestEngine(exchange_info=state.exchange_info, config=cfg)
+
+        def producer(feat, _c):
+            return state.engine.meta_controller.evaluate(feat, cfg).signal
+
+        base_res = await bt.run(sym, candles, producer, initial_equity=body.initial_equity)
+        trade_rets = [t.net_pnl_usdt / max(1.0, body.initial_equity) for t in base_res.trades]
+        mc = run_block_bootstrap_monte_carlo(trade_rets, initial_equity=body.initial_equity, iterations=500)
+        stresses = await run_stress_tests(bt, sym, candles, producer, initial_equity=body.initial_equity)
+        return {
+            "symbol": sym,
+            "monte_carlo": {
+                "iterations": mc.iterations,
+                "p5_equity": mc.p5_equity,
+                "p50_equity": mc.p50_equity,
+                "p95_equity": mc.p95_equity,
+                "p5_equity_ratio": mc.p5_equity_ratio,
+                "passed": mc.passed,
+            },
+            "stress_tests": [
+                {
+                    "name": s.name,
+                    "passed": s.passed,
+                    "max_drawdown_pct": s.max_drawdown_pct,
+                    "final_equity": s.final_equity,
+                    "notes": s.notes,
+                }
+                for s in stresses
+            ],
+        }
+
+    @app.post("/api/v1/system/backup")
+    async def create_verified_backup(body: BackupRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
+        require_2fa(body.totp_code)
+        mgr = BackupManager(state.secret_box, backup_dir=state.apk_dir.parent / "backups")
+        payload = {
+            "config_version": state.config_manager.version,
+            "config": state.config_manager.current.model_dump(mode="json"),
+            "closed_trades": [t.model_dump(mode="json") for t in state.engine.closed_trades],
+            "audit_entries": [e.model_dump(mode="json") for e in state.audit_log.entries()],
+            "golive_evidence": state.engine.golive_gate.evidence.model_dump(mode="json"),
+        }
+        meta = mgr.create_encrypted_backup(payload, label=body.label)
+        # Immediate automated restore verification check
+        restored = mgr.verify_and_restore_backup(meta["path"], expected_sha256=meta["sha256"])
+        verified = restored["config_version"] == payload["config_version"]
+        state.audit_log.append(
+            user,
+            "ENCRYPTED_BACKUP_CREATED",
+            meta["filename"],
+            {"sha256": meta["sha256"][:16], "restore_verified": verified},
+        )
+        return {**meta, "restore_verified": verified}
 
     # --- Logs (Rejections, Alerts, Hash-Chained Audit Log) ---
 

@@ -43,6 +43,12 @@ class FeatureSnapshot:
     htf_trend_dir: float  # -1..+1 from 1h/15m
     # Perpetual futures basis: (mark_price - index_price) / index_price in bps
     basis_bps: float = 0.0
+    # Strictly causal price-action & structure pattern signals (-1.0, 0.0, +1.0)
+    engulfing_signal: float = 0.0
+    pinbar_signal: float = 0.0
+    breakout_signal: float = 0.0
+    squeeze_release_signal: float = 0.0
+    swing_structure_signal: float = 0.0
 
 
 def compute_order_book_imbalance(ob: OrderBookSnapshot | None, levels: int = 10) -> float:
@@ -167,6 +173,64 @@ def compute_technical_frame(df: pd.DataFrame) -> pd.DataFrame:
     vol_ma = vol.rolling(20, min_periods=5).mean().replace(0, np.nan)
     out["volume_ratio"] = (vol / vol_ma).fillna(1.0)
 
+    # Strictly causal candlestick & market-structure pattern signals (closed bars only)
+    open_p = out["open"].astype(float)
+    prev_open = open_p.shift(1)
+    prev_close = close.shift(1)
+    body = (close - open_p).abs()
+    prev_body = (prev_close - prev_open).abs()
+    upper_wick = high - pd.concat([open_p, close], axis=1).max(axis=1)
+    lower_wick = pd.concat([open_p, close], axis=1).min(axis=1) - low
+    bar_range = (high - low).replace(0, np.nan)
+
+    # 1. Bullish / Bearish Engulfing
+    bull_engulf = (
+        (prev_close < prev_open)
+        & (close > open_p)
+        & (open_p <= prev_close)
+        & (close >= prev_open)
+        & (body > prev_body * 1.05)
+    )
+    bear_engulf = (
+        (prev_close > prev_open)
+        & (close < open_p)
+        & (open_p >= prev_close)
+        & (close <= prev_open)
+        & (body > prev_body * 1.05)
+    )
+    out["engulfing_signal"] = np.where(bull_engulf, 1.0, np.where(bear_engulf, -1.0, 0.0))
+
+    # 2. Pin Bar / Hammer (bullish) & Shooting Star (bearish)
+    small_body = (body / bar_range).fillna(1.0) <= 0.35
+    bull_pin = small_body & (lower_wick >= body * 2.0) & (upper_wick <= body * 0.8) & (lower_wick > 0)
+    bear_pin = small_body & (upper_wick >= body * 2.0) & (lower_wick <= body * 0.8) & (upper_wick > 0)
+    out["pinbar_signal"] = np.where(bull_pin, 1.0, np.where(bear_pin, -1.0, 0.0))
+
+    # 3. 20-bar Donchian Breakout (strictly shifted by 1 bar -> no lookahead)
+    donchian_high = high.shift(1).rolling(20, min_periods=10).max()
+    donchian_low = low.shift(1).rolling(20, min_periods=10).min()
+    out["breakout_signal"] = np.where(
+        close > donchian_high, 1.0, np.where(close < donchian_low, -1.0, 0.0)
+    )
+
+    # 4. Bollinger Volatility Squeeze Release
+    bb_width = (4.0 * std20) / sma20.replace(0, np.nan)
+    bb_width_q25 = bb_width.shift(1).rolling(20, min_periods=10).quantile(0.25)
+    was_squeezed = (bb_width.shift(1) <= bb_width_q25).fillna(False)
+    expanding = (bb_width > bb_width.shift(1) * 1.05).fillna(False)
+    out["squeeze_release_signal"] = np.where(
+        was_squeezed & expanding & (close > open_p),
+        1.0,
+        np.where(was_squeezed & expanding & (close < open_p), -1.0, 0.0),
+    )
+
+    # 5. Swing Structure (5-bar Higher-High/Higher-Low vs Lower-High/Lower-Low)
+    hh = high.rolling(5, min_periods=3).max()
+    ll = low.rolling(5, min_periods=3).min()
+    bull_struct = (hh > hh.shift(5)) & (ll > ll.shift(5))
+    bear_struct = (hh < hh.shift(5)) & (ll < ll.shift(5))
+    out["swing_structure_signal"] = np.where(bull_struct, 1.0, np.where(bear_struct, -1.0, 0.0))
+
     return out
 
 
@@ -251,4 +315,9 @@ def build_feature_snapshot(
         long_short_ratio=ls_ratio,
         htf_trend_dir=htf_dir,
         basis_bps=round(basis_bps, 4),
+        engulfing_signal=float(last.get("engulfing_signal", 0.0)),
+        pinbar_signal=float(last.get("pinbar_signal", 0.0)),
+        breakout_signal=float(last.get("breakout_signal", 0.0)),
+        squeeze_release_signal=float(last.get("squeeze_release_signal", 0.0)),
+        swing_structure_signal=float(last.get("swing_structure_signal", 0.0)),
     )

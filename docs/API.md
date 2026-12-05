@@ -61,6 +61,11 @@ High-risk endpoints additionally require a valid **TOTP 2FA** code (`totp_code`)
 | `GET` | `/api/v1/market` | Latest microstructure & derivatives metrics per symbol (OBI, aggTrade flow, VPIN, spread bps, funding z-score, OI delta, futures basis bps). |
 | `POST` | `/api/v1/backtest/run` | Runs the shared backtest engine on `{symbol, bars, initial_equity}` with maker/taker fees, slippage, and funding. |
 | `POST` | `/api/v1/backtest/walk-forward` | Runs rolling out-of-sample Walk-Forward backtesting (trains ML strictly on past train fold, evaluates OOS with real fees, funding & slippage). |
+| `POST` | `/api/v1/backtest/compare-strategies` | Benchmarks single-agent strategies (`trend_only`, `pattern_only`, `scalping_only`, `mean_reversion_only`) vs `full_multi_agent_ensemble` on identical costs. |
+| `POST` | `/api/v1/backtest/stress-and-monte-carlo` | Runs Market Crash Simulation (`-15%` flash crash, `+50bps` funding spike, 10-bar exchange gap) + 500-iteration Block-Bootstrap Monte Carlo (`P5 > 85%`). |
+| `GET` | `/api/v1/ai/performance` | AI Performance & Drift Monitor: per-agent win rate, PnL, circuit breakers, shadow agreement, and retrain advisory. |
+| `GET` | `/api/v1/risk/portfolio-monitor` | Portfolio Risk Monitor: gross/net exposure, continuous liquidation proximity (`SAFE`/`CAUTION`/`DANGER`), and cross-symbol Pearson correlation matrix. |
+| `POST` | `/api/v1/system/backup` | **2FA** — Creates an AES-256-GCM encrypted backup snapshot with SHA-256 checksum and immediately verifies restore integrity. |
 
 ## 7. Audited Config, Key Rotation & Logs
 
