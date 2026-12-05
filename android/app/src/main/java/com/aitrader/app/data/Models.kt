@@ -75,12 +75,21 @@ data class GoLiveDto(
     @SerializedName("effective_live_capital_cap_usdt") val effectiveLiveCapitalCapUsdt: Double = 0.0
 )
 
+data class AutoTradingDto(
+    val running: Boolean = false,
+    @SerializedName("ml_ready") val mlReady: Boolean = false,
+    @SerializedName("ticks_processed") val ticksProcessed: Int = 0,
+    @SerializedName("trades_opened_auto") val tradesOpenedAuto: Int = 0,
+    @SerializedName("last_action") val lastAction: String = ""
+)
+
 data class DashboardSnapshotDto(
     val account: AccountDto = AccountDto(),
     @SerializedName("kill_switch") val killSwitch: KillSwitchDto = KillSwitchDto(),
     val positions: List<PositionDto> = emptyList(),
     @SerializedName("pending_approvals") val pendingApprovals: List<PendingApprovalDto> = emptyList(),
     @SerializedName("golive_gate") val goLiveGate: GoLiveDto = GoLiveDto(),
+    @SerializedName("auto_trading") val autoTrading: AutoTradingDto = AutoTradingDto(),
     @SerializedName("config_version") val configVersion: Int = 1
 )
 

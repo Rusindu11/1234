@@ -134,6 +134,10 @@
     <string name="settings_update_ready">යාවත්කාලීනය v%1$s තහවුරුයි (SHA-256 OK). ස්ථාපනය කිරීමට තට්ටු කරන්න.</string>
     <string name="settings_advanced_toggle">උසස් සැකසුම් පෙන්වන්න (Advanced)</string>
     <string name="settings_advanced_hint">සාමාන්‍යයෙන් සඟවා ඇත. සියලුම AI සහ ආරක්ෂක පද්ධති ස්වයංක්‍රීයව ක්‍රියාත්මක වේ.</string>
+    <string name="dash_auto_start">ස්වයංක්‍රීය වෙළඳාම අරඹන්න</string>
+    <string name="dash_auto_stop">ස්වයංක්‍රීය වෙළඳාම නවත්වන්න</string>
+    <string name="dash_auto_running">ස්වයංක්‍රීය වෙළඳාම ක්‍රියාත්මකයි (AI 24/7 trade කරයි)</string>
+    <string name="dash_auto_paused">ස්වයංක්‍රීය වෙළඳාම නවතා ඇත — ආරම්භ කිරීමට ඔබන්න</string>
     <string name="settings_update_none">යෙදුම යාවත්කාලීනයි (v%1$s).</string>
     <string name="settings_logout">ඉවත් වන්න</string>
 

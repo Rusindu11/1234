@@ -205,7 +205,16 @@ private fun TraderAppRoot(
         ) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding)) {
                 when (currentRoute) {
-                    "dashboard" -> DashboardScreen(snapshot, wsConnected)
+                    "dashboard" -> DashboardScreen(
+                        snapshot = snapshot,
+                        wsConnected = wsConnected,
+                        onToggleAutoTrading = { enable ->
+                            scope.launch {
+                                if (enable) api.startAutoTrading() else api.stopAutoTrading()
+                                wsManager.requestResync()
+                            }
+                        }
+                    )
                     "approvals" -> ApprovalsScreen(
                         pending = snapshot.pendingApprovals,
                         onApprove = { id -> scope.launch { api.approveSignal(id); wsManager.requestResync() } },

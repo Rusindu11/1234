@@ -85,12 +85,12 @@ PREVIEW_HTML = """<!DOCTYPE html>
         <div id="pnlVal" class="sub">Today's Profit: 0.00 USDT</div>
       </div>
       <div class="card">
-        <h2 id="t_quick">Quick Controls</h2>
+        <h2 id="t_quick">Auto Trading</h2>
         <div class="row">
-          <button class="green" onclick="simulateSignal()" id="t_sim_sig">+ Test Trade Signal</button>
+          <button class="green" id="autoToggleBtn" onclick="toggleAutoTrading()" style="flex:1;">▶ Start Auto Trading</button>
           <button class="ghost" onclick="refreshAll()" id="t_refresh">Refresh</button>
         </div>
-        <div id="actionMsg" class="sub" style="margin-top:10px;">All 18 AI &amp; safety engines are protecting your account automatically.</div>
+        <div id="actionMsg" class="sub" style="margin-top:10px;">Tap Start to let all 8 AI agents trade automatically 24/7.</div>
       </div>
     </div>
 
@@ -164,8 +164,9 @@ const I18N = {
     t_login: "Sign In",
     t_user: "Username", t_pass: "Password", t_totp: "2FA Code",
     t_signin: "Sign In", t_demo_totp: "Auto 2FA",
-    t_equity: "My Balance", t_quick: "Quick Controls",
-    t_sim_sig: "+ Test Trade Signal", t_refresh: "Refresh",
+    t_equity: "My Balance", t_quick: "Auto Trading",
+    auto_start: "▶ Start Auto Trading", auto_stop: "⏸ Stop Auto Trading",
+    t_refresh: "Refresh",
     t_approvals: "Trades Waiting for Approval",
     t_positions: "Active Open Trades",
     t_adv_note: "Advanced Controls (Optional — everything below runs automatically in the background)",
@@ -181,15 +182,16 @@ const I18N = {
     no_approvals: "No trades waiting right now.",
     no_positions: "No open trades right now.",
     pnl_prefix: "Today's Profit: ",
-    ai_note: "All 18 AI & safety engines are protecting your account automatically."
+    ai_note: "Tap Start to let all 8 AI agents trade automatically 24/7."
   },
   si: {
     t_title: "AI වෙළඳ යෙදුම",
     t_login: "පිවිසෙන්න",
     t_user: "පරිශීලක නාමය", t_pass: "මුරපදය", t_totp: "2FA කේතය",
     t_signin: "පිවිසෙන්න", t_demo_totp: "ස්වයං 2FA",
-    t_equity: "මගේ ශේෂය", t_quick: "ප්‍රධාන පාලන",
-    t_sim_sig: "+ පරීක්ෂණ සංඥාවක්", t_refresh: "යාවත්කාලීන",
+    t_equity: "මගේ ශේෂය", t_quick: "ස්වයංක්‍රීය වෙළඳාම",
+    auto_start: "▶ ස්වයංක්‍රීය වෙළඳාම අරඹන්න", auto_stop: "⏸ ස්වයංක්‍රීය වෙළඳාම නවත්වන්න",
+    t_refresh: "යාවත්කාලීන",
     t_approvals: "අනුමැතිය බලාපොරොත්තු වන ගනුදෙනු",
     t_positions: "දැනට විවෘත ගනුදෙනු",
     t_adv_note: "උසස් සැකසුම් (අවශ්‍ය නම් පමණක් — මේ සියල්ල පසුබිමෙන් ස්වයංක්‍රීයව ක්‍රියාත්මක වේ)",
@@ -205,13 +207,14 @@ const I18N = {
     no_approvals: "අනුමැතිය බලාපොරොත්තු වන ගනුදෙනු නැත.",
     no_positions: "දැනට විවෘත ගනුදෙනු නැත.",
     pnl_prefix: "අද ලාභය/අලාභය: ",
-    ai_note: "AI සහ ආරක්ෂක පද්ධති සියල්ල පසුබිමෙන් ස්වයංක්‍රීයව ක්‍රියාත්මක වේ."
+    ai_note: "AI නියෝජිතයන් 8 දෙනාට ස්වයංක්‍රීයව 24/7 trade කරන්න අරඹන්න ඔබන්න."
   }
 };
 
 let lang = "en";
 let token = "";
 let showAdvanced = false;
+let autoRunning = false;
 
 function setLang(l) {
   lang = l;
@@ -282,8 +285,22 @@ async function refreshAll() {
   mb.className = "badge " + (m === "LIVE" ? "b-live" : (m === "TESTNET" ? "b-testnet" : "b-paper"));
 
   const ks = document.getElementById("ksBadge");
-  ks.textContent = d.kill_switch.active ? "STOPPED" : "AI ON";
+  const at = d.auto_trading || {};
+  autoRunning = !!at.running;
+  ks.textContent = d.kill_switch.active ? "STOPPED" : (autoRunning ? "AUTO ON" : "READY");
   ks.className = "badge " + (d.kill_switch.active ? "b-warn" : "b-ok");
+
+  const btn = document.getElementById("autoToggleBtn");
+  if (btn) {
+    btn.textContent = autoRunning ? I18N[lang].auto_stop : I18N[lang].auto_start;
+    btn.className = autoRunning ? "amber" : "green";
+  }
+  if (autoRunning) {
+    document.getElementById("actionMsg").textContent =
+      `AUTO RUNNING • Scans: ${at.ticks_processed || 0} | Auto Trades: ${at.trades_opened_auto || 0} | ML: ${at.ml_ready ? "READY" : "WARMING"}`;
+  } else {
+    document.getElementById("actionMsg").textContent = I18N[lang].ai_note;
+  }
 
   document.getElementById("equityVal").textContent = d.account.equity_usdt.toFixed(2) + " USDT";
   document.getElementById("pnlVal").textContent = I18N[lang].pnl_prefix + d.account.daily_pnl_usdt.toFixed(2) + " USDT";
@@ -347,6 +364,16 @@ async function refreshAdvanced() {
   if (lg.ok) {
     document.getElementById("auditBadge").textContent = lg.data.audit_chain_valid ? "Audit Chain: VERIFIED" : "AUDIT TAMPER";
   }
+}
+
+async function toggleAutoTrading() {
+  const path = autoRunning ? "/api/v1/auto-trading/stop" : "/api/v1/auto-trading/start";
+  document.getElementById("actionMsg").textContent = autoRunning ? "Stopping..." : "Starting AI & training ML...";
+  const r = await api(path, {method:"POST", body: JSON.stringify({})});
+  if (!r.ok) {
+    document.getElementById("actionMsg").textContent = r.data.detail || "Action failed";
+  }
+  await refreshAll();
 }
 
 async function simulateSignal() {

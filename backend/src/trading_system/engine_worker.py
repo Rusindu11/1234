@@ -25,6 +25,7 @@ from trading_system.config import ConfigManager, Settings
 from trading_system.db.repository import PersistenceRepository
 from trading_system.domain.enums import AlertSeverity, TradingMode
 from trading_system.domain.models import AggTrade, Candle, MarketContext, OrderBookSnapshot
+from trading_system.engine.autonomous import AutonomousTrader
 from trading_system.engine.pipeline import TradingEngine
 from trading_system.execution.binance_executor import BinanceExecutor
 from trading_system.logging_setup import configure_logging, get_logger
@@ -287,6 +288,14 @@ async def run_engine_worker() -> None:
         )
         await stream_mgr.start()
 
+    # Start 100% Autonomous AI Trading (auto history bootstrap + auto ML training + AUTO execution)
+    autonomous = AutonomousTrader(engine)
+    auto_status = await autonomous.start(
+        binance_client=binance_client,
+        run_paper_loop=(boot_mode == TradingMode.PAPER),
+    )
+    logger.info("engine_worker_autonomous_ready", **auto_status)
+
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
@@ -377,6 +386,7 @@ async def run_engine_worker() -> None:
     ]
     await stop_event.wait()
     logger.info("engine_worker_shutting_down")
+    await autonomous.stop()
     await engine.graceful_shutdown()
     if stream_mgr:
         await stream_mgr.stop()

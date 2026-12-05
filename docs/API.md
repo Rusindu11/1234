@@ -65,6 +65,9 @@ High-risk endpoints additionally require a valid **TOTP 2FA** code (`totp_code`)
 | `POST` | `/api/v1/backtest/stress-and-monte-carlo` | Runs Market Crash Simulation (`-15%` flash crash, `+50bps` funding spike, 10-bar exchange gap) + 500-iteration Block-Bootstrap Monte Carlo (`P5 > 85%`). |
 | `GET` | `/api/v1/ai/performance` | AI Performance & Drift Monitor: per-agent win rate, PnL, circuit breakers, shadow agreement, and retrain advisory. |
 | `GET` | `/api/v1/risk/portfolio-monitor` | Portfolio Risk Monitor: gross/net exposure, continuous liquidation proximity (`SAFE`/`CAUTION`/`DANGER`), and cross-symbol Pearson correlation matrix. |
+| `GET` | `/api/v1/auto-trading/status` | Returns autonomous 24/7 AI trading status (running state, ML champion readiness, ticks processed, auto-opened trades). |
+| `POST` | `/api/v1/auto-trading/start` | Starts 100% automatic AI trading (bootstraps history, auto-trains MLQuantAgent, sets `AUTO` mode; LIVE still requires Go-Live Gate + 2FA). |
+| `POST` | `/api/v1/auto-trading/stop` | Pauses autonomous trading loops and switches execution back to `MANUAL_APPROVAL`. |
 | `POST` | `/api/v1/system/backup` | **2FA** — Creates an AES-256-GCM encrypted backup snapshot with SHA-256 checksum and immediately verifies restore integrity. |
 
 ## 7. Audited Config, Key Rotation & Logs

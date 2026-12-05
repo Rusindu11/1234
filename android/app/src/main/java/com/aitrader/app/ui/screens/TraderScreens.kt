@@ -92,7 +92,11 @@ fun LoginScreen(
 }
 
 @Composable
-fun DashboardScreen(snapshot: DashboardSnapshotDto, wsConnected: Boolean) {
+fun DashboardScreen(
+    snapshot: DashboardSnapshotDto,
+    wsConnected: Boolean,
+    onToggleAutoTrading: (Boolean) -> Unit = {}
+) {
     val ctx = LocalContext.current
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -126,6 +130,29 @@ fun DashboardScreen(snapshot: DashboardSnapshotDto, wsConnected: Boolean) {
                         text = if (snapshot.killSwitch.active) stringResource(R.string.dash_kill_switch_on) else stringResource(R.string.dash_kill_switch_off),
                         color = if (snapshot.killSwitch.active) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val isAutoOn = snapshot.autoTrading.running || snapshot.account.executionMode == "AUTO"
+                    Text(
+                        text = if (isAutoOn) stringResource(R.string.dash_auto_running) else stringResource(R.string.dash_auto_paused),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isAutoOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
+                    Button(
+                        onClick = { onToggleAutoTrading(!isAutoOn) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = if (isAutoOn) {
+                            ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        }
+                    ) {
+                        Text(if (isAutoOn) stringResource(R.string.dash_auto_stop) else stringResource(R.string.dash_auto_start))
+                    }
                 }
             }
         }

@@ -134,6 +134,10 @@
     <string name="settings_update_ready">Update v%1$s verified (SHA-256 OK). Tap to install.</string>
     <string name="settings_advanced_toggle">Show Advanced Controls</string>
     <string name="settings_advanced_hint">Hidden by default. All AI &amp; safety engines already run automatically.</string>
+    <string name="dash_auto_start">Start Auto Trading</string>
+    <string name="dash_auto_stop">Stop Auto Trading</string>
+    <string name="dash_auto_running">Auto Trading is ON (AI managing trades 24/7)</string>
+    <string name="dash_auto_paused">Auto Trading is OFF — Tap Start to trade automatically</string>
     <string name="settings_update_none">App is up to date (v%1$s).</string>
     <string name="settings_logout">Sign Out</string>
 

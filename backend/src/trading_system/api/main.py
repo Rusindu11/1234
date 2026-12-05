@@ -150,6 +150,10 @@ class BackupRequest(BaseModel):
     totp_code: str
 
 
+class AutoTradingStartRequest(BaseModel):
+    totp_code: str | None = None
+
+
 def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
     state = AppState(settings=settings, http_client=http_client)
 
@@ -179,6 +183,8 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
             stop_bg.set()
             bg_task.cancel()
             await asyncio.gather(bg_task, return_exceptions=True)
+            if state.autonomous.is_running:
+                await state.autonomous.stop()
             await state.repo.flush_runtime_state(
                 config_manager=state.config_manager,
                 audit_log=state.audit_log,
@@ -344,7 +350,41 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
 
     @app.get("/api/v1/dashboard")
     async def dashboard(user: str = Depends(get_current_user)) -> dict[str, Any]:
-        return state.engine.snapshot()
+        snap = state.engine.snapshot()
+        snap["auto_trading"] = state.autonomous.status()
+        return snap
+
+    @app.get("/api/v1/auto-trading/status")
+    async def get_auto_trading_status(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        return state.autonomous.status()
+
+    @app.post("/api/v1/auto-trading/start")
+    async def start_auto_trading(
+        body: AutoTradingStartRequest | None = None,
+        user: str = Depends(get_current_user),
+    ) -> dict[str, Any]:
+        if state.engine.account.mode == TradingMode.LIVE:
+            require_2fa(body.totp_code if body else None)
+            gate_status = state.engine.golive_gate.status(
+                intended_capital_usdt=state.config_manager.current.intended_capital_usdt,
+                daily_loss_limit_pct=state.config_manager.current.daily_loss_limit_pct,
+            )
+            if not gate_status.unlocked:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="LIVE AUTO trading requires Go-Live Gate unlock + 2FA",
+                )
+        res = await state.autonomous.start(binance_client=state.active_binance_client)
+        state.audit_log.append(user, "AUTO_TRADING_STARTED", state.engine.account.mode.value, res)
+        await state.ws_hub.broadcast("auto_trading_updated", res)
+        return res
+
+    @app.post("/api/v1/auto-trading/stop")
+    async def stop_auto_trading(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        res = await state.autonomous.stop()
+        state.audit_log.append(user, "AUTO_TRADING_STOPPED", state.engine.account.mode.value, res)
+        await state.ws_hub.broadcast("auto_trading_updated", res)
+        return res
 
     @app.post("/api/v1/mode")
     async def switch_mode(body: ModeSwitchRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
@@ -367,12 +407,13 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
                     detail="Binance API key permission check (no withdrawals, IP whitelist) must pass before LIVE",
                 )
 
-        if body.execution_mode == ExecutionMode.AUTO:
+        target_mode = body.trading_mode or state.engine.account.mode
+        if body.execution_mode == ExecutionMode.AUTO and target_mode == TradingMode.LIVE:
             require_2fa(body.totp_code)
             if not gate_status.unlocked:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="AUTO mode requires Go-Live Gate unlock + explicit 2FA",
+                    detail="LIVE AUTO mode requires Go-Live Gate unlock + explicit 2FA",
                 )
 
         switch_info: dict[str, Any] = {"executor": type(state.engine.executor).__name__}

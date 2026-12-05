@@ -17,6 +17,7 @@ from trading_system.config import ConfigManager, Settings
 from trading_system.db.repository import PersistenceRepository
 from trading_system.domain.enums import TradingMode
 from trading_system.domain.models import AccountState, Position
+from trading_system.engine.autonomous import AutonomousTrader
 from trading_system.engine.pipeline import TradingEngine
 from trading_system.execution.binance_executor import BinanceExecutor
 from trading_system.execution.simulated_executor import SimulatedExecutor
@@ -182,6 +183,9 @@ class AppState:
 
         # Async DB Persistence Repository (PostgreSQL in Docker, SQLite in dev)
         self.repo = PersistenceRepository(self.settings.database_url)
+
+        # Autonomous 24/7 AI Trading Orchestrator (auto history bootstrap, auto ML train, continuous auto loop)
+        self.autonomous = AutonomousTrader(self.engine)
 
         # APK release storage
         self.apk_dir = Path(self.settings.apk_storage_dir)
