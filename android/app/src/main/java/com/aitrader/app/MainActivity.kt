@@ -7,18 +7,27 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
+import com.aitrader.app.ui.theme.CardSlate
+import com.aitrader.app.ui.theme.ObsidianBg
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -192,15 +201,37 @@ private fun TraderAppRoot(
         }
     ) {
         Scaffold(
+            containerColor = ObsidianBg,
             topBar = {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = ObsidianBg),
                     title = { Text(stringResource(R.string.app_name)) },
                     navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Default.Menu, contentDescription = null)
+                        if (advancedMode) {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(Icons.Default.Menu, contentDescription = null)
+                            }
                         }
                     }
                 )
+            },
+            bottomBar = {
+                NavigationBar(containerColor = CardSlate) {
+                    val navIcons = mapOf(
+                        "dashboard" to Icons.Default.Home,
+                        "approvals" to Icons.Default.CheckCircle,
+                        "emergency" to Icons.Default.Warning,
+                        "settings" to Icons.Default.Settings
+                    )
+                    simpleDestinations.forEach { dest ->
+                        NavigationBarItem(
+                            selected = currentRoute == dest.route,
+                            onClick = { currentRoute = dest.route },
+                            icon = { Icon(navIcons[dest.route] ?: Icons.Default.Home, contentDescription = null) },
+                            label = { Text(stringResource(dest.labelRes), maxLines = 1) }
+                        )
+                    }
+                }
             }
         ) { innerPadding ->
             Box(modifier = Modifier.padding(innerPadding)) {

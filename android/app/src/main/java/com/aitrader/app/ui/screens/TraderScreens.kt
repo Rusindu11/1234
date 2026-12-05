@@ -1,6 +1,9 @@
 package com.aitrader.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,8 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -18,6 +24,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,10 +37,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.aitrader.app.BuildConfig
 import com.aitrader.app.R
 import com.aitrader.app.data.DashboardSnapshotDto
@@ -41,6 +53,16 @@ import com.aitrader.app.data.PendingApprovalDto
 import com.aitrader.app.data.TraderBackendApi
 import com.aitrader.app.i18n.LocaleManager
 import com.aitrader.app.security.SecurityGuard
+import com.aitrader.app.ui.theme.AmberAccent
+import com.aitrader.app.ui.theme.CardBorder
+import com.aitrader.app.ui.theme.CardSlate
+import com.aitrader.app.ui.theme.EmeraldAccent
+import com.aitrader.app.ui.theme.EmeraldSoft
+import com.aitrader.app.ui.theme.MutedSlate
+import com.aitrader.app.ui.theme.ObsidianBg
+import com.aitrader.app.ui.theme.RoseAccent
+import com.aitrader.app.ui.theme.RoseSoft
+import com.aitrader.app.ui.theme.SkyAccent
 import com.aitrader.app.update.ApkUpdater
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,38 +77,57 @@ fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var totp by remember { mutableStateOf("") }
 
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    Box(
+        modifier = Modifier.fillMaxSize().background(ObsidianBg).padding(24.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Text(stringResource(R.string.login_title), style = MaterialTheme.typography.headlineSmall)
-        OutlinedTextField(
-            value = username,
-            onValueChange = { username = it },
-            label = { Text(stringResource(R.string.login_username)) },
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text(stringResource(R.string.login_password)) },
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = totp,
-            onValueChange = { totp = it },
-            label = { Text(stringResource(R.string.login_totp)) },
-            modifier = Modifier.fillMaxWidth()
-        )
-        if (!errorText.isNullOrBlank()) {
-            Text(errorText, color = MaterialTheme.colorScheme.error)
-        }
-        Button(
-            onClick = { onLogin(username, password, totp) },
-            modifier = Modifier.fillMaxWidth()
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = CardSlate),
+            border = BorderStroke(1.dp, CardBorder)
         ) {
-            Text(stringResource(R.string.login_submit))
+            Column(
+                modifier = Modifier.padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(stringResource(R.string.login_title), style = MaterialTheme.typography.headlineSmall)
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text(stringResource(R.string.login_username)) },
+                    shape = RoundedCornerShape(14.dp),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text(stringResource(R.string.login_password)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    shape = RoundedCornerShape(14.dp),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = totp,
+                    onValueChange = { totp = it },
+                    label = { Text(stringResource(R.string.login_totp)) },
+                    shape = RoundedCornerShape(14.dp),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (!errorText.isNullOrBlank()) {
+                    Text(errorText, color = RoseAccent, style = MaterialTheme.typography.bodySmall)
+                }
+                Button(
+                    onClick = { onLogin(username, password, totp) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                ) {
+                    Text(stringResource(R.string.login_submit), fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }
@@ -98,81 +139,242 @@ fun DashboardScreen(
     onToggleAutoTrading: (Boolean) -> Unit = {}
 ) {
     val ctx = LocalContext.current
+    val isProfit = snapshot.account.dailyPnlUsdt >= 0.0
+    val isAutoOn = snapshot.autoTrading.running || snapshot.account.executionMode == "AUTO"
+
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = Modifier.fillMaxSize().background(ObsidianBg).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Status Pill Row
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(onClick = {}, label = { Text("${stringResource(R.string.dash_mode)}: ${snapshot.account.mode}") })
-                AssistChip(onClick = {}, label = { Text(snapshot.account.executionMode) })
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0x2638BDF8),
+                        border = BorderStroke(1.dp, Color(0x4D38BDF8))
+                    ) {
+                        Text(
+                            text = snapshot.account.mode,
+                            color = SkyAccent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isAutoOn) EmeraldSoft else CardSlate,
+                        border = BorderStroke(1.dp, if (isAutoOn) EmeraldAccent else CardBorder)
+                    ) {
+                        Text(
+                            text = if (isAutoOn) "AUTO ON" else "READY",
+                            color = if (isAutoOn) EmeraldAccent else MutedSlate,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = if (wsConnected) stringResource(R.string.dash_ws_connected) else stringResource(R.string.dash_ws_reconnecting),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (wsConnected) EmeraldAccent else RoseAccent
+                )
             }
-            Text(
-                text = if (wsConnected) stringResource(R.string.dash_ws_connected) else stringResource(R.string.dash_ws_reconnecting),
-                style = MaterialTheme.typography.labelMedium,
-                color = if (wsConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-            )
             if (!SecurityGuard.isLiveModePermitted()) {
                 Text(
                     text = stringResource(R.string.security_rooted_blocked),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelSmall
+                    color = RoseAccent,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(top = 6.dp)
                 )
             }
         }
+
+        // Hero Balance Gradient Card
         item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(R.string.dash_equity), style = MaterialTheme.typography.labelMedium)
-                    Text(LocaleManager.formatUsdt(ctx, snapshot.account.equityUsdt), style = MaterialTheme.typography.headlineSmall)
-                    Text("${stringResource(R.string.dash_daily_pnl)}: ${LocaleManager.formatUsdt(ctx, snapshot.account.dailyPnlUsdt)}")
-                    Text(
-                        text = if (snapshot.killSwitch.active) stringResource(R.string.dash_kill_switch_on) else stringResource(R.string.dash_kill_switch_off),
-                        color = if (snapshot.killSwitch.active) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    )
-                }
-            }
-        }
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val isAutoOn = snapshot.autoTrading.running || snapshot.account.executionMode == "AUTO"
-                    Text(
-                        text = if (isAutoOn) stringResource(R.string.dash_auto_running) else stringResource(R.string.dash_auto_paused),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (isAutoOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                    )
-                    Button(
-                        onClick = { onToggleAutoTrading(!isAutoOn) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = if (isAutoOn) {
-                            ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                        } else {
-                            ButtonDefaults.buttonColors()
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, CardBorder),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(Color(0xFF0F2027), CardSlate, Color(0xFF0B1528))
+                            )
+                        )
+                        .padding(20.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.dash_equity), color = MutedSlate, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = LocaleManager.formatUsdt(ctx, snapshot.account.equityUsdt),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = Color.White
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isProfit) EmeraldSoft else RoseSoft
+                            ) {
+                                Text(
+                                    text = "${stringResource(R.string.dash_daily_pnl)}: ${LocaleManager.formatUsdt(ctx, snapshot.account.dailyPnlUsdt)}",
+                                    color = if (isProfit) EmeraldAccent else RoseAccent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                            if (snapshot.killSwitch.active) {
+                                Text(stringResource(R.string.dash_kill_switch_on), color = RoseAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
-                    ) {
-                        Text(if (isAutoOn) stringResource(R.string.dash_auto_stop) else stringResource(R.string.dash_auto_start))
                     }
                 }
             }
         }
-        item { Text(stringResource(R.string.dash_open_positions), style = MaterialTheme.typography.titleMedium) }
+
+        // 1-Tap Auto Trading Hero Card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = CardSlate),
+                border = BorderStroke(1.dp, if (isAutoOn) Color(0x4D10B981) else CardBorder)
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = if (isAutoOn) stringResource(R.string.dash_auto_running) else stringResource(R.string.dash_auto_paused),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (isAutoOn) EmeraldAccent else MutedSlate,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Button(
+                        onClick = { onToggleAutoTrading(!isAutoOn) },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        colors = if (isAutoOn) {
+                            ButtonDefaults.buttonColors(containerColor = AmberAccent, contentColor = Color(0xFF1F1300))
+                        } else {
+                            ButtonDefaults.buttonColors(containerColor = EmeraldAccent, contentColor = Color(0xFF022C22))
+                        }
+                    ) {
+                        Text(
+                            text = if (isAutoOn) stringResource(R.string.dash_auto_stop) else stringResource(R.string.dash_auto_start),
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        // Active Open Positions
+        item {
+            Text(
+                text = stringResource(R.string.dash_open_positions),
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
         if (snapshot.positions.isEmpty()) {
-            item { Text(stringResource(R.string.dash_no_positions)) }
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardSlate),
+                    border = BorderStroke(1.dp, CardBorder)
+                ) {
+                    Text(
+                        text = stringResource(R.string.dash_no_positions),
+                        color = MutedSlate,
+                        modifier = Modifier.padding(20.dp)
+                    )
+                }
+            }
         } else {
             items(snapshot.positions) { p ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("${p.symbol} (${p.side})  Qty: ${p.quantity}", style = MaterialTheme.typography.titleMedium)
+                val up = p.unrealizedPnl >= 0.0
+                val isLong = p.side == "LONG"
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = CardSlate),
+                    border = BorderStroke(1.dp, CardBorder)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(if (p.symbol.startsWith("BTC")) Color(0x33F59E0B) else Color(0x336366F1)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = p.symbol.take(1),
+                                        color = if (p.symbol.startsWith("BTC")) AmberAccent else Color(0xFFA5B4FC),
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                                Column {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(p.symbol, fontWeight = FontWeight.Bold, color = Color.White)
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = if (isLong) EmeraldSoft else RoseSoft
+                                        ) {
+                                            Text(
+                                                text = p.side,
+                                                color = if (isLong) EmeraldAccent else RoseAccent,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Text("Qty: ${p.quantity}", fontSize = 12.sp, color = MutedSlate)
+                                }
+                            }
+                            Text(
+                                text = LocaleManager.formatUsdt(ctx, p.unrealizedPnl),
+                                color = if (up) EmeraldAccent else RoseAccent,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 16.sp
+                            )
+                        }
                         Text(
-                            stringResource(
+                            text = stringResource(
                                 R.string.dash_entry_sl_tp,
                                 p.entryPrice.toString(),
                                 p.stopLoss.toString(),
                                 p.takeProfit.toString()
-                            )
+                            ),
+                            color = MutedSlate,
+                            fontSize = 12.sp
                         )
-                        Text(LocaleManager.formatUsdt(ctx, p.unrealizedPnl))
                     }
                 }
             }

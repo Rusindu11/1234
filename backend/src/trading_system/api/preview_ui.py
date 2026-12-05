@@ -1,8 +1,8 @@
-"""Ultra-simple bilingual (English / Sinhala) AI Trader Dashboard served at GET /.
+"""Modern dark fintech bilingual (English / Sinhala) AI Futures Trader Web App served at GET /.
 
-Default view is Simple Mode: shows ONLY Balance, Today's Profit/Loss, Trade Approvals, and Open Positions.
-All technical/developer panels (AI Agents, ML Training, News Shield, Backtest, Portfolio Risk, Audit Logs)
-run automatically in the background and stay hidden unless the user toggles 'Advanced'.
+Simple Mode by default: sleek Hero Portfolio + live SVG Equity Curve, Live BTC/ETH/SOL ticker strip,
+1-tap Auto Trading toggle with pulsing AI status, and clean Position/Approval cards.
+All advanced/developer controls stay hidden unless the user clicks the gear icon.
 """
 
 PREVIEW_HTML = """<!DOCTYPE html>
@@ -10,148 +10,431 @@ PREVIEW_HTML = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>AI Futures Trader</title>
+<title>AI Trader — Autonomous Crypto Futures</title>
 <style>
-  :root { --bg:#0b1120; --card:#111827; --border:#1f2937; --text:#f8fafc; --muted:#94a3b8; --green:#10b981; --red:#ef4444; --amber:#f59e0b; --blue:#38bdf8; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,"Noto Sans Sinhala",sans-serif; background:var(--bg); color:var(--text); }
-  header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; padding:14px 20px; border-bottom:1px solid var(--border); background:#0f172a; }
-  .brand { font-size:17px; font-weight:700; display:flex; align-items:center; gap:8px; }
-  .badge { padding:4px 10px; border-radius:999px; font-size:11px; font-weight:700; }
-  .b-paper { background:#1e3a8a; color:#bfdbfe; }
-  .b-testnet { background:#78350f; color:#fde68a; }
-  .b-live { background:#7f1d1d; color:#fecaca; }
-  .b-ok { background:#064e3b; color:#a7f3d0; }
-  .b-warn { background:#7f1d1d; color:#fecaca; }
-  main { max-width:960px; margin:20px auto; padding:0 16px 40px; display:grid; gap:16px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:16px; }
-  .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:18px; }
-  h2 { margin:0 0 12px; font-size:15px; color:var(--blue); font-weight:600; }
-  .metric { font-size:30px; font-weight:700; margin:4px 0; }
-  .sub { font-size:13px; color:var(--muted); }
-  input, button { font-family:inherit; font-size:14px; border-radius:10px; }
-  input { background:#0f172a; color:var(--text); border:1px solid var(--border); padding:10px 12px; width:100%; margin-bottom:10px; }
-  button { cursor:pointer; border:none; padding:10px 16px; font-weight:600; color:#fff; background:#2563eb; }
-  button:hover { opacity:.92; }
-  button.green { background:var(--green); color:#052e16; }
-  button.red { background:var(--red); }
-  button.amber { background:var(--amber); color:#1f2937; }
-  button.ghost { background:transparent; border:1px solid var(--border); color:var(--text); padding:7px 12px; font-size:12px; }
-  button.active-toggle { background:#1e293b; border:1px solid var(--blue); color:var(--blue); }
-  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-  .item { border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:8px; background:#0f172a; }
-  pre { background:#090d16; border:1px solid var(--border); padding:10px; border-radius:8px; overflow:auto; max-height:220px; font-size:12px; color:#cbd5e1; }
-  a { color:var(--blue); text-decoration:none; }
-  .adv-banner { font-size:12px; color:var(--muted); padding:8px 12px; border:1px dashed var(--border); border-radius:10px; text-align:center; }
+  :root {
+    --bg: #060913;
+    --bg-glow: radial-gradient(900px 500px at 15% -10%, rgba(16, 185, 129, 0.12), transparent 60%),
+               radial-gradient(800px 500px at 85% 0%, rgba(56, 189, 248, 0.11), transparent 55%);
+    --card: rgba(15, 23, 42, 0.76);
+    --card-solid: #0f172a;
+    --surface: rgba(30, 41, 59, 0.55);
+    --border: rgba(148, 163, 184, 0.13);
+    --border-strong: rgba(148, 163, 184, 0.24);
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --dim: #64748b;
+    --green: #10b981;
+    --green-soft: rgba(16, 185, 129, 0.14);
+    --red: #f43f5e;
+    --red-soft: rgba(244, 63, 94, 0.14);
+    --amber: #f59e0b;
+    --amber-soft: rgba(245, 158, 11, 0.14);
+    --blue: #38bdf8;
+    --blue-soft: rgba(56, 189, 248, 0.14);
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "Noto Sans Sinhala", Roboto, sans-serif;
+    background: var(--bg);
+    background-image: var(--bg-glow);
+    background-attachment: fixed;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Top Navigation Bar */
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    background: rgba(6, 9, 19, 0.78);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1060px; margin: 0 auto;
+    padding: 12px 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    font-weight: 700; font-size: 16px; letter-spacing: -0.02em;
+  }
+  .logo-mark {
+    width: 34px; height: 34px; border-radius: 11px;
+    background: linear-gradient(135deg, #10b981 0%, #0ea5e9 100%);
+    display: grid; place-items: center;
+    box-shadow: 0 6px 20px rgba(16, 185, 129, 0.28);
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.03em;
+  }
+  .pill-paper { background: var(--blue-soft); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.28); }
+  .pill-testnet { background: var(--amber-soft); color: #fcd34d; border: 1px solid rgba(245,158,11,0.28); }
+  .pill-live { background: var(--red-soft); color: #fda4af; border: 1px solid rgba(244,63,94,0.3); }
+  .pill-on { background: var(--green-soft); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.3); }
+  .pill-off { background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
+
+  .pulse-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+    animation: pulse 1.8s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(16,185,129,0.65); }
+    70% { box-shadow: 0 0 0 8px rgba(16,185,129,0); }
+    100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); }
+  }
+
+  .seg {
+    display: inline-flex; padding: 3px; border-radius: 10px;
+    background: var(--surface); border: 1px solid var(--border);
+  }
+  .seg button {
+    border: none; background: transparent; color: var(--muted);
+    padding: 5px 10px; border-radius: 7px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: all .18s ease;
+  }
+  .seg button.active { background: #1e293b; color: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.25); }
+  .icon-btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+    width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center;
+    cursor: pointer; transition: all .18s ease; font-size: 15px;
+  }
+  .icon-btn:hover, .icon-btn.active { color: #fff; border-color: var(--blue); background: var(--blue-soft); }
+
+  main { max-width: 1060px; margin: 0 auto; padding: 24px 20px 56px; }
+
+  /* Glass Cards */
+  .card {
+    background: var(--card);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 22px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.28);
+  }
+  .card-title {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 14px; font-size: 13px; font-weight: 600;
+    color: var(--muted); letter-spacing: 0.02em; text-transform: uppercase;
+  }
+
+  /* Login View */
+  .login-wrap { max-width: 420px; margin: 48px auto; }
+  .login-head { text-align: center; margin-bottom: 24px; }
+  .login-head .logo-big {
+    width: 58px; height: 58px; border-radius: 18px; margin: 0 auto 14px;
+    background: linear-gradient(135deg, #10b981 0%, #0ea5e9 100%);
+    display: grid; place-items: center;
+    box-shadow: 0 12px 30px rgba(16, 185, 129, 0.3);
+  }
+  .login-head h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.02em; }
+  .login-head p { margin: 0; font-size: 13px; color: var(--muted); }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
+  .field input {
+    width: 100%; padding: 12px 14px; border-radius: 12px;
+    background: rgba(6, 9, 19, 0.72); border: 1px solid var(--border);
+    color: var(--text); font-size: 14px; outline: none; transition: border .18s;
+  }
+  .field input:focus { border-color: var(--blue); }
+
+  /* Buttons */
+  .btn {
+    border: none; border-radius: 13px; padding: 12px 18px;
+    font-family: inherit; font-size: 14px; font-weight: 700;
+    cursor: pointer; transition: transform .12s ease, opacity .18s ease, box-shadow .18s ease;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn:active { transform: scale(0.98); }
+  .btn-primary {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    color: #022c22; box-shadow: 0 8px 24px rgba(16, 185, 129, 0.28);
+  }
+  .btn-primary:hover { opacity: 0.94; }
+  .btn-stop {
+    background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+    color: #fff; box-shadow: 0 8px 24px rgba(234, 88, 12, 0.28);
+  }
+  .btn-danger { background: var(--red); color: #fff; }
+  .btn-ghost {
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); font-weight: 600; font-size: 13px; padding: 9px 14px;
+  }
+  .btn-ghost:hover { border-color: var(--border-strong); background: rgba(51,65,85,0.6); }
+  .btn-full { width: 100%; }
+
+  /* Dashboard Layout */
+  .hero-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; }
+  @media (max-width: 800px) {
+    .hero-grid, .two-col { grid-template-columns: 1fr; }
+    .topbar-inner { padding: 10px 14px; }
+    main { padding: 16px 14px 48px; }
+  }
+
+  .equity-num {
+    font-size: 40px; font-weight: 800; letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums; line-height: 1.1; margin: 4px 0 10px;
+  }
+  .equity-unit { font-size: 16px; font-weight: 600; color: var(--muted); margin-left: 6px; }
+  .pnl-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .pnl-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 999px; font-size: 13px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .pnl-pos { background: var(--green-soft); color: #34d399; }
+  .pnl-neg { background: var(--red-soft); color: #fb7185; }
+
+  .chart-wrap {
+    margin-top: 16px; height: 96px; width: 100%;
+    border-radius: 14px; background: rgba(6, 9, 19, 0.45);
+    border: 1px solid rgba(148,163,184,0.08); overflow: hidden;
+  }
+
+  /* Market Ticker Strip */
+  .ticker-strip {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px;
+  }
+  .ticker {
+    background: rgba(6, 9, 19, 0.5); border: 1px solid var(--border);
+    border-radius: 14px; padding: 10px 12px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .coin-left { display: flex; align-items: center; gap: 8px; }
+  .coin-dot {
+    width: 28px; height: 28px; border-radius: 9px;
+    display: grid; place-items: center; font-weight: 800; font-size: 12px;
+  }
+  .c-btc { background: rgba(245,158,11,0.18); color: #fbbf24; }
+  .c-eth { background: rgba(99,102,241,0.22); color: #a5b4fc; }
+  .c-sol { background: rgba(20,184,166,0.2); color: #5eead4; }
+  .coin-sym { font-weight: 700; font-size: 13px; }
+  .coin-px { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; color: #e2e8f0; }
+
+  /* Auto Trading Card */
+  .auto-hero {
+    display: flex; flex-direction: column; justify-content: space-between; height: 100%;
+  }
+  .auto-status-box {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px; border-radius: 14px;
+    background: rgba(6, 9, 19, 0.5); border: 1px solid var(--border);
+    margin-bottom: 14px;
+  }
+  .auto-ring {
+    width: 42px; height: 42px; border-radius: 14px; flex-shrink: 0;
+    display: grid; place-items: center;
+    background: var(--surface); color: var(--muted); font-size: 18px;
+  }
+  .auto-ring.on {
+    background: var(--green-soft); color: var(--green);
+    box-shadow: 0 0 24px rgba(16, 185, 129, 0.25);
+  }
+  .mini-stats {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px;
+  }
+  .mini-stat {
+    background: rgba(6, 9, 19, 0.45); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px; text-align: center;
+  }
+  .mini-stat .k { font-size: 11px; color: var(--muted); }
+  .mini-stat .v { font-size: 15px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+  /* Position & Approval Items */
+  .trade-item {
+    background: rgba(6, 9, 19, 0.52); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px; margin-bottom: 10px;
+    transition: border-color .18s;
+  }
+  .trade-item:hover { border-color: var(--border-strong); }
+  .trade-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .side-tag {
+    padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 800; letter-spacing: 0.04em;
+  }
+  .side-long { background: var(--green-soft); color: #34d399; }
+  .side-short { background: var(--red-soft); color: #fb7185; }
+  .trade-meta {
+    display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px;
+    font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  .trade-meta span { background: var(--surface); padding: 4px 8px; border-radius: 7px; }
+  .empty-state {
+    text-align: center; padding: 28px 12px; color: var(--dim); font-size: 13px;
+  }
+  .empty-state .em-ico { font-size: 26px; margin-bottom: 8px; opacity: 0.7; }
+
+  /* Hidden Advanced Drawer */
+  #advancedArea { margin-top: 22px; }
+  .adv-sep {
+    text-align: center; font-size: 12px; color: var(--muted);
+    padding: 10px; border-radius: 12px; border: 1px dashed var(--border-strong);
+    margin-bottom: 16px; background: rgba(15, 23, 42, 0.45);
+  }
+  pre {
+    background: #050811; border: 1px solid var(--border);
+    padding: 12px; border-radius: 12px; overflow: auto;
+    max-height: 220px; font-size: 12px; color: #cbd5e1; margin: 10px 0 0;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  a { color: var(--blue); text-decoration: none; }
 </style>
 </head>
 <body>
-<header>
-  <div class="brand">
-    <span id="t_title">AI Trader</span>
-    <span id="modeBadge" class="badge b-paper">PAPER</span>
-    <span id="ksBadge" class="badge b-ok">AI ON</span>
+<div class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="logo-mark">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#022c22" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+      </div>
+      <span id="t_title">AI Trader</span>
+      <span id="modeBadge" class="pill pill-paper">PAPER</span>
+      <span id="statusPill" class="pill pill-off" style="display:none;"><span id="statusDot" class="pulse-dot" style="display:none;"></span><span id="statusTxt">READY</span></span>
+    </div>
+    <div class="row">
+      <div class="seg">
+        <button id="langEn" class="active" onclick="setLang('en')">EN</button>
+        <button id="langSi" onclick="setLang('si')">සිංහල</button>
+      </div>
+      <button id="advBtn" class="icon-btn" title="Advanced" onclick="toggleAdvanced()" style="display:none;">⚙</button>
+    </div>
   </div>
-  <div class="row">
-    <button class="ghost" onclick="setLang('en')">EN</button>
-    <button class="ghost" onclick="setLang('si')">සිංහල</button>
-    <button id="advBtn" class="ghost" onclick="toggleAdvanced()" style="display:none;">⚙ Advanced</button>
-  </div>
-</header>
+</div>
 
 <main>
-  <!-- SIMPLE LOGIN -->
-  <div id="loginCard" class="card" style="max-width:440px; margin:24px auto; width:100%;">
-    <h2 id="t_login">Sign In</h2>
-    <label class="sub" id="t_user">Username</label>
-    <input id="u" value="operator" />
-    <label class="sub" id="t_pass">Password</label>
-    <input id="p" type="password" value="ChangeMeStrongPass!2026" />
-    <label class="sub" id="t_totp">2FA Code</label>
-    <input id="totp" placeholder="6-digit code" />
-    <div class="row" style="margin-top:6px;">
-      <button onclick="doLogin()" id="t_signin" style="flex:1;">Sign In</button>
-      <button class="ghost" onclick="fillDemoTotp()" id="t_demo_totp">Auto 2FA</button>
+  <!-- SLEEK LOGIN -->
+  <div id="loginCard" class="login-wrap">
+    <div class="card">
+      <div class="login-head">
+        <div class="logo-big">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#022c22" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+        </div>
+        <h1 id="t_login_h">Welcome to AI Trader</h1>
+        <p id="t_login_sub">24/7 Autonomous Crypto Futures Assistant</p>
+      </div>
+
+      <button class="btn btn-primary btn-full" onclick="quickPaperLogin()" id="t_quick_enter" style="margin-bottom:16px;">
+        ⚡ Open Paper App (1-Click)
+      </button>
+
+      <details style="border-top:1px solid var(--border); padding-top:14px;">
+        <summary style="cursor:pointer; font-size:12px; color:var(--muted); margin-bottom:12px; user-select:none;" id="t_manual_login">Operator Login (Username &amp; 2FA)</summary>
+        <div class="field"><label id="t_user">Username</label><input id="u" value="operator" /></div>
+        <div class="field"><label id="t_pass">Password</label><input id="p" type="password" value="ChangeMeStrongPass!2026" /></div>
+        <div class="field"><label id="t_totp">2FA Code</label><input id="totp" placeholder="6-digit TOTP" /></div>
+        <div class="row">
+          <button class="btn btn-primary" style="flex:1;" onclick="doLogin()" id="t_signin">Sign In</button>
+          <button class="btn btn-ghost" onclick="fillDemoTotp()" id="t_demo_totp">Auto 2FA</button>
+        </div>
+      </details>
+      <div id="loginMsg" style="font-size:12px; color:var(--red); margin-top:10px; text-align:center;"></div>
     </div>
-    <div id="loginMsg" class="sub" style="margin-top:10px;"></div>
   </div>
 
-  <!-- SIMPLE DEFAULT HOME -->
+  <!-- SIMPLE MODERN HOME -->
   <div id="appArea" style="display:none;">
-    <div class="grid">
+    <div class="hero-grid">
+      <!-- Portfolio Hero + Live Sparkline -->
       <div class="card">
-        <h2 id="t_equity">My Balance</h2>
-        <div id="equityVal" class="metric">0.00 USDT</div>
-        <div id="pnlVal" class="sub">Today's Profit: 0.00 USDT</div>
-      </div>
-      <div class="card">
-        <h2 id="t_quick">Auto Trading</h2>
-        <div class="row">
-          <button class="green" id="autoToggleBtn" onclick="toggleAutoTrading()" style="flex:1;">▶ Start Auto Trading</button>
-          <button class="ghost" onclick="refreshAll()" id="t_refresh">Refresh</button>
+        <div class="card-title">
+          <span id="t_equity">Total Balance</span>
+          <span id="updatedTxt" style="font-size:11px; color:var(--dim); text-transform:none;">Live</span>
         </div>
-        <div id="actionMsg" class="sub" style="margin-top:10px;">Tap Start to let all 8 AI agents trade automatically 24/7.</div>
+        <div class="equity-num"><span id="equityVal">1,000.00</span><span class="equity-unit">USDT</span></div>
+        <div class="pnl-row">
+          <span id="pnlChip" class="pnl-chip pnl-pos">+0.00 USDT (0.00%)</span>
+          <span id="t_today_lbl" style="font-size:12px; color:var(--dim);">Today's Profit / Loss</span>
+        </div>
+        <div class="chart-wrap">
+          <svg id="equitySvg" viewBox="0 0 400 96" preserveAspectRatio="none" width="100%" height="96">
+            <defs>
+              <linearGradient id="eqGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#10b981" stop-opacity="0.35"/>
+                <stop offset="100%" stop-color="#10b981" stop-opacity="0.0"/>
+              </linearGradient>
+            </defs>
+            <path id="eqArea" d="" fill="url(#eqGrad)"></path>
+            <path id="eqLine" d="" fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </div>
+        <div class="ticker-strip">
+          <div class="ticker"><div class="coin-left"><div class="coin-dot c-btc">B</div><div class="coin-sym">BTC</div></div><div id="px_BTCUSDT" class="coin-px">—</div></div>
+          <div class="ticker"><div class="coin-left"><div class="coin-dot c-eth">E</div><div class="coin-sym">ETH</div></div><div id="px_ETHUSDT" class="coin-px">—</div></div>
+          <div class="ticker"><div class="coin-left"><div class="coin-dot c-sol">S</div><div class="coin-sym">SOL</div></div><div id="px_SOLUSDT" class="coin-px">—</div></div>
+        </div>
+      </div>
+
+      <!-- 1-Tap Auto Trading Control -->
+      <div class="card auto-hero">
+        <div>
+          <div class="card-title"><span id="t_auto_hdr">Autonomous AI</span></div>
+          <div class="auto-status-box">
+            <div id="autoRing" class="auto-ring">⚡</div>
+            <div>
+              <div id="autoHeadline" style="font-weight:700; font-size:15px;">Ready to Trade</div>
+              <div id="actionMsg" style="font-size:12px; color:var(--muted); margin-top:2px;">Tap Start for 24/7 automatic trading.</div>
+            </div>
+          </div>
+          <button id="autoToggleBtn" class="btn btn-primary btn-full" onclick="toggleAutoTrading()">▶ Start Auto Trading</button>
+        </div>
+        <div class="mini-stats">
+          <div class="mini-stat"><div class="k" id="t_st_scans">AI Scans</div><div class="v" id="stScans">0</div></div>
+          <div class="mini-stat"><div class="k" id="t_st_trades">Auto Trades</div><div class="v" id="stTrades">0</div></div>
+          <div class="mini-stat"><div class="k" id="t_st_ml">ML Brain</div><div class="v" id="stMl" style="color:var(--blue);">STANDBY</div></div>
+        </div>
       </div>
     </div>
 
-    <div class="grid" style="margin-top:16px;">
+    <!-- Active Trades & Pending Approvals -->
+    <div class="two-col">
       <div class="card">
-        <h2 id="t_approvals">Trades Waiting for Approval</h2>
-        <div id="approvalsList" class="sub">No trades waiting right now.</div>
+        <div class="card-title">
+          <span id="t_positions">Active Open Trades</span>
+          <span id="posCount" class="pill pill-off">0</span>
+        </div>
+        <div id="positionsList">
+          <div class="empty-state"><div class="em-ico">📊</div><div id="t_no_pos">No open trades right now.</div></div>
+        </div>
       </div>
+
       <div class="card">
-        <h2 id="t_positions">Active Open Trades</h2>
-        <div id="positionsList" class="sub">No open trades right now.</div>
+        <div class="card-title">
+          <span id="t_approvals">Recent Activity &amp; Approvals</span>
+          <span id="aprCount" class="pill pill-off">0</span>
+        </div>
+        <div id="approvalsList">
+          <div class="empty-state"><div class="em-ico">🛡️</div><div id="t_no_apr">All trades are managed automatically.</div></div>
+        </div>
       </div>
     </div>
 
-    <!-- HIDDEN BY DEFAULT: ADVANCED / PRO PANELS -->
-    <div id="advancedArea" style="display:none; margin-top:20px;">
-      <div class="adv-banner" id="t_adv_note">Advanced Controls (Optional — everything below runs automatically in the background)</div>
-
-      <div class="grid" style="margin-top:14px;">
+    <!-- HIDDEN BY DEFAULT: ADVANCED PRO PANEL -->
+    <div id="advancedArea" style="display:none;">
+      <div class="adv-sep" id="t_adv_note">Advanced Mode — All 18 institutional AI &amp; risk engines run automatically even when hidden.</div>
+      <div class="two-col" style="margin-top:0;">
         <div class="card">
-          <h2 id="t_golive">Go-Live Gate (Real Money)</h2>
-          <div id="gateVal" class="metric" style="font-size:18px; color:var(--amber);">LOCKED</div>
-          <div id="gateSub" class="sub">Complete checks to unlock LIVE.</div>
+          <div class="card-title"><span id="t_agents">8 AI Agents</span></div>
+          <div id="agentsList" style="font-size:13px; color:var(--muted);">Loading...</div>
         </div>
         <div class="card">
-          <h2 id="t_agents">AI Agents (8 Agents)</h2>
-          <div id="agentsList" class="sub">Loading...</div>
-        </div>
-      </div>
-
-      <div class="grid" style="margin-top:14px;">
-        <div class="card">
-          <h2 id="t_ml_panel">ML Quant Model</h2>
-          <div id="mlStatusBox" class="sub">Abstain mode until trained.</div>
-          <div class="row" style="margin-top:10px;">
-            <button class="green" onclick="trainPaperMl()" id="t_ml_train">Train Paper ML</button>
-            <button onclick="runBacktest()" id="t_run_bt">Run Backtest</button>
-            <button class="ghost" onclick="runStrategyCompare()" id="t_cmp">Compare Strategies</button>
-          </div>
-        </div>
-        <div class="card">
-          <h2 id="t_news_panel">News &amp; Macro Shield</h2>
-          <div id="newsBanner" class="sub" style="margin-bottom:8px;">Normal</div>
-          <div class="row" style="margin-bottom:8px;">
-            <button class="ghost" onclick="ingestDemoNews()" id="t_news_bull">+ Test News</button>
-            <button class="amber" onclick="scheduleDemoFomc()" id="t_news_fomc">+ Test FOMC</button>
-          </div>
-          <div id="newsList" class="sub">No headlines.</div>
-        </div>
-      </div>
-
-      <div class="card" style="margin-top:14px;">
-        <div class="row" style="justify-content:space-between; margin-bottom:8px;">
-          <h2 id="t_bt_out" style="margin:0;">System Output &amp; Audit</h2>
+          <div class="card-title"><span id="t_lab">AI Validation &amp; Tools</span></div>
+          <div id="gateSub" style="font-size:12px; color:var(--amber); margin-bottom:12px;">Go-Live Gate: LOCKED</div>
           <div class="row">
-            <a href="/docs" target="_blank"><button class="ghost">API Docs</button></a>
-            <a href="/metrics" target="_blank"><button class="ghost">/metrics</button></a>
+            <button class="btn btn-ghost" onclick="runBacktest()" id="t_run_bt">Backtest</button>
+            <button class="btn btn-ghost" onclick="runStrategyCompare()" id="t_cmp">Compare Strategies</button>
+            <button class="btn btn-ghost" onclick="trainPaperMl()" id="t_ml_train">Retrain ML</button>
+            <a href="/docs" target="_blank"><button class="btn btn-ghost">API Docs</button></a>
           </div>
+          <div id="auditBadge" style="font-size:11px; color:var(--green); margin-top:12px;"></div>
+          <pre id="outputBox">Ready.</pre>
         </div>
-        <div id="auditBadge" class="sub" style="margin-bottom:8px;"></div>
-        <pre id="outputBox">Ready.</pre>
       </div>
     </div>
   </div>
@@ -161,53 +444,45 @@ PREVIEW_HTML = """<!DOCTYPE html>
 const I18N = {
   en: {
     t_title: "AI Trader",
-    t_login: "Sign In",
+    t_login_h: "Welcome to AI Trader",
+    t_login_sub: "24/7 Autonomous Crypto Futures Assistant",
+    t_quick_enter: "⚡ Open Paper App (1-Click)",
+    t_manual_login: "Operator Login (Username & 2FA)",
     t_user: "Username", t_pass: "Password", t_totp: "2FA Code",
     t_signin: "Sign In", t_demo_totp: "Auto 2FA",
-    t_equity: "My Balance", t_quick: "Auto Trading",
+    t_equity: "Total Balance", t_today_lbl: "Today's Profit / Loss",
+    t_auto_hdr: "Autonomous AI",
     auto_start: "▶ Start Auto Trading", auto_stop: "⏸ Stop Auto Trading",
-    t_refresh: "Refresh",
-    t_approvals: "Trades Waiting for Approval",
-    t_positions: "Active Open Trades",
-    t_adv_note: "Advanced Controls (Optional — everything below runs automatically in the background)",
-    t_golive: "Go-Live Gate (Real Money)",
-    t_agents: "AI Agents (8 Agents)",
-    t_ml_panel: "ML Quant Model", t_ml_train: "Train Paper ML",
-    t_run_bt: "Run Backtest", t_cmp: "Compare Strategies",
-    t_news_panel: "News & Macro Shield",
-    t_news_bull: "+ Test News", t_news_fomc: "+ Test FOMC",
-    t_bt_out: "System Output & Audit",
-    adv_off: "⚙ Advanced", adv_on: "✕ Hide Advanced",
-    approve: "Approve", reject: "Reject",
-    no_approvals: "No trades waiting right now.",
-    no_positions: "No open trades right now.",
-    pnl_prefix: "Today's Profit: ",
-    ai_note: "Tap Start to let all 8 AI agents trade automatically 24/7."
+    auto_ready_h: "Ready to Trade", auto_on_h: "AI Trading Active",
+    auto_ready_s: "Tap Start for 24/7 automatic trading.",
+    auto_on_s: "8 AI agents scanning BTC, ETH & SOL with automatic SL/TP.",
+    t_st_scans: "AI Scans", t_st_trades: "Auto Trades", t_st_ml: "ML Brain",
+    t_positions: "Active Open Trades", t_approvals: "Recent Activity & Approvals",
+    t_no_pos: "No open trades right now.", t_no_apr: "All trades are managed automatically.",
+    t_adv_note: "Advanced Mode — All 18 institutional AI & risk engines run automatically even when hidden.",
+    t_agents: "8 AI Agents", t_lab: "AI Validation & Tools",
+    approve: "Approve", reject: "Reject"
   },
   si: {
     t_title: "AI වෙළඳ යෙදුම",
-    t_login: "පිවිසෙන්න",
+    t_login_h: "AI වෙළඳ යෙදුමට සාදරයෙන් පිළිගනිමු",
+    t_login_sub: "24/7 ස්වයංක්‍රීය Crypto Futures AI පද්ධතිය",
+    t_quick_enter: "⚡ Paper App විවෘත කරන්න (1-Click)",
+    t_manual_login: "ක්‍රියාකරු පිවිසුම (Username සහ 2FA)",
     t_user: "පරිශීලක නාමය", t_pass: "මුරපදය", t_totp: "2FA කේතය",
     t_signin: "පිවිසෙන්න", t_demo_totp: "ස්වයං 2FA",
-    t_equity: "මගේ ශේෂය", t_quick: "ස්වයංක්‍රීය වෙළඳාම",
+    t_equity: "මුළු ශේෂය", t_today_lbl: "අද ලාභය / අලාභය",
+    t_auto_hdr: "ස්වයංක්‍රීය AI පාලනය",
     auto_start: "▶ ස්වයංක්‍රීය වෙළඳාම අරඹන්න", auto_stop: "⏸ ස්වයංක්‍රීය වෙළඳාම නවත්වන්න",
-    t_refresh: "යාවත්කාලීන",
-    t_approvals: "අනුමැතිය බලාපොරොත්තු වන ගනුදෙනු",
-    t_positions: "දැනට විවෘත ගනුදෙනු",
-    t_adv_note: "උසස් සැකසුම් (අවශ්‍ය නම් පමණක් — මේ සියල්ල පසුබිමෙන් ස්වයංක්‍රීයව ක්‍රියාත්මක වේ)",
-    t_golive: "Go-Live දොරටුව",
-    t_agents: "AI නියෝජිතයන් (8)",
-    t_ml_panel: "ML Quant ආකෘතිය", t_ml_train: "ML පුහුණු කරන්න",
-    t_run_bt: "පසු-පරීක්ෂණය", t_cmp: "උපාය සංසන්දනය",
-    t_news_panel: "පුවත් ආරක්ෂාව",
-    t_news_bull: "+ පුවත් පරීක්ෂා", t_news_fomc: "+ FOMC පරීක්ෂා",
-    t_bt_out: "පද්ධති ප්‍රතිදානය",
-    adv_off: "⚙ උසස්", adv_on: "✕ සරල පෙනුම",
-    approve: "අනුමත කරන්න", reject: "ප්‍රතික්ෂේප",
-    no_approvals: "අනුමැතිය බලාපොරොත්තු වන ගනුදෙනු නැත.",
-    no_positions: "දැනට විවෘත ගනුදෙනු නැත.",
-    pnl_prefix: "අද ලාභය/අලාභය: ",
-    ai_note: "AI නියෝජිතයන් 8 දෙනාට ස්වයංක්‍රීයව 24/7 trade කරන්න අරඹන්න ඔබන්න."
+    auto_ready_h: "ආරම්භ කිරීමට සූදානම්", auto_on_h: "AI ස්වයංක්‍රීයව ක්‍රියාත්මකයි",
+    auto_ready_s: "24/7 ස්වයංක්‍රීය වෙළඳාම සඳහා අරඹන්න ඔබන්න.",
+    auto_on_s: "AI නියෝජිතයන් 8 BTC, ETH, SOL ස්වයංක්‍රීයව trade කරයි.",
+    t_st_scans: "AI පරීක්ෂා", t_st_trades: "ස්වයං ගනුදෙනු", t_st_ml: "ML ආකෘතිය",
+    t_positions: "දැනට විවෘත ගනුදෙනු", t_approvals: "අනුමැතිය සහ ක්‍රියාකාරකම්",
+    t_no_pos: "දැනට විවෘත ගනුදෙනු නැත.", t_no_apr: "සියලුම ගනුදෙනු ස්වයංක්‍රීයව පාලනය වේ.",
+    t_adv_note: "උසස් සැකසුම් — සඟවා තිබුණත් AI සහ ආරක්ෂක පද්ධති 18ම පසුබිමෙන් ක්‍රියාත්මක වේ.",
+    t_agents: "AI නියෝජිතයන් 8", t_lab: "AI පරීක්ෂණ සහ මෙවලම්",
+    approve: "අනුමත කරන්න", reject: "ප්‍රතික්ෂේප"
   }
 };
 
@@ -215,34 +490,43 @@ let lang = "en";
 let token = "";
 let showAdvanced = false;
 let autoRunning = false;
+let equityHistory = [1000.0, 1000.0];
 
 function setLang(l) {
   lang = l;
+  document.getElementById("langEn").className = l === "en" ? "active" : "";
+  document.getElementById("langSi").className = l === "si" ? "active" : "";
   const dict = I18N[l];
   for (const [k, v] of Object.entries(dict)) {
     const el = document.getElementById(k);
     if (el) el.textContent = v;
   }
-  const ab = document.getElementById("advBtn");
-  if (ab) ab.textContent = showAdvanced ? dict.adv_on : dict.adv_off;
-  document.getElementById("actionMsg").textContent = dict.ai_note;
   if (token) refreshAll();
 }
 
 function toggleAdvanced() {
   showAdvanced = !showAdvanced;
   document.getElementById("advancedArea").style.display = showAdvanced ? "block" : "none";
-  const ab = document.getElementById("advBtn");
-  ab.textContent = showAdvanced ? I18N[lang].adv_on : I18N[lang].adv_off;
-  ab.className = showAdvanced ? "ghost active-toggle" : "ghost";
+  document.getElementById("advBtn").className = showAdvanced ? "icon-btn active" : "icon-btn";
   if (showAdvanced && token) refreshAdvanced();
 }
 
 async function fillDemoTotp() {
   const r = await fetch("/api/v1/demo/preview-totp");
-  if (!r.ok) { document.getElementById("loginMsg").textContent = "Preview TOTP disabled"; return; }
+  if (!r.ok) return null;
   const d = await r.json();
   document.getElementById("totp").value = d.totp_code;
+  return d.totp_code;
+}
+
+async function quickPaperLogin() {
+  document.getElementById("loginMsg").textContent = "";
+  const code = await fillDemoTotp();
+  if (!code) {
+    document.getElementById("loginMsg").textContent = "Preview quick login disabled; use Operator Login below.";
+    return;
+  }
+  await doLogin();
 }
 
 async function doLogin() {
@@ -263,9 +547,10 @@ async function doLogin() {
   token = data.access_token;
   document.getElementById("loginCard").style.display = "none";
   document.getElementById("appArea").style.display = "block";
-  document.getElementById("advBtn").style.display = "inline-block";
+  document.getElementById("advBtn").style.display = "grid";
+  document.getElementById("statusPill").style.display = "inline-flex";
   await refreshAll();
-  setInterval(refreshAll, 5000);
+  setInterval(refreshAll, 3500);
 }
 
 async function api(path, opts={}) {
@@ -274,66 +559,148 @@ async function api(path, opts={}) {
   return {ok: r.ok, data: await r.json()};
 }
 
+function renderEquityChart() {
+  const pts = equityHistory.slice(-40);
+  const w = 400, h = 96, pad = 12;
+  const minV = Math.min(...pts) - 0.5;
+  const maxV = Math.max(...pts) + 0.5;
+  const span = Math.max(1e-6, maxV - minV);
+  const coords = pts.map((v, i) => {
+    const x = pts.length === 1 ? w : (i / (pts.length - 1)) * w;
+    const y = h - pad - ((v - minV) / span) * (h - pad * 2);
+    return [x.toFixed(1), y.toFixed(1)];
+  });
+  const lineD = "M " + coords.map(c => c.join(",")).join(" L ");
+  const areaD = lineD + ` L ${w},${h} L 0,${h} Z`;
+  const isUp = pts[pts.length - 1] >= pts[0];
+  document.getElementById("eqLine").setAttribute("d", lineD);
+  document.getElementById("eqLine").setAttribute("stroke", isUp ? "#10b981" : "#f43f5e");
+  document.getElementById("eqArea").setAttribute("d", areaD);
+}
+
+function coinBadge(sym) {
+  if (sym.startsWith("BTC")) return '<div class="coin-dot c-btc">B</div>';
+  if (sym.startsWith("ETH")) return '<div class="coin-dot c-eth">E</div>';
+  return '<div class="coin-dot c-sol">S</div>';
+}
+
 async function refreshAll() {
   if (!token) return;
   const dash = await api("/api/v1/dashboard");
   if (!dash.ok) return;
   const d = dash.data;
+  const dict = I18N[lang];
+
   const m = d.account.mode;
   const mb = document.getElementById("modeBadge");
   mb.textContent = m;
-  mb.className = "badge " + (m === "LIVE" ? "b-live" : (m === "TESTNET" ? "b-testnet" : "b-paper"));
+  mb.className = "pill " + (m === "LIVE" ? "pill-live" : (m === "TESTNET" ? "pill-testnet" : "pill-paper"));
 
-  const ks = document.getElementById("ksBadge");
   const at = d.auto_trading || {};
   autoRunning = !!at.running;
-  ks.textContent = d.kill_switch.active ? "STOPPED" : (autoRunning ? "AUTO ON" : "READY");
-  ks.className = "badge " + (d.kill_switch.active ? "b-warn" : "b-ok");
-
-  const btn = document.getElementById("autoToggleBtn");
-  if (btn) {
-    btn.textContent = autoRunning ? I18N[lang].auto_stop : I18N[lang].auto_start;
-    btn.className = autoRunning ? "amber" : "green";
-  }
-  if (autoRunning) {
-    document.getElementById("actionMsg").textContent =
-      `AUTO RUNNING • Scans: ${at.ticks_processed || 0} | Auto Trades: ${at.trades_opened_auto || 0} | ML: ${at.ml_ready ? "READY" : "WARMING"}`;
+  const sp = document.getElementById("statusPill");
+  const sd = document.getElementById("statusDot");
+  const st = document.getElementById("statusTxt");
+  if (d.kill_switch.active) {
+    sp.className = "pill pill-live"; sd.style.display = "none"; st.textContent = "STOPPED";
+  } else if (autoRunning) {
+    sp.className = "pill pill-on"; sd.style.display = "inline-block"; st.textContent = "AUTO ON";
   } else {
-    document.getElementById("actionMsg").textContent = I18N[lang].ai_note;
+    sp.className = "pill pill-off"; sd.style.display = "none"; st.textContent = "READY";
   }
 
-  document.getElementById("equityVal").textContent = d.account.equity_usdt.toFixed(2) + " USDT";
-  document.getElementById("pnlVal").textContent = I18N[lang].pnl_prefix + d.account.daily_pnl_usdt.toFixed(2) + " USDT";
+  const eq = d.account.equity_usdt;
+  const pnl = d.account.daily_pnl_usdt;
+  const pct = eq > 0 ? (pnl / Math.max(1, eq - pnl)) * 100 : 0;
+  document.getElementById("equityVal").textContent = eq.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+  const pc = document.getElementById("pnlChip");
+  pc.textContent = `${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} USDT (${pnl >= 0 ? "+" : ""}${pct.toFixed(2)}%)`;
+  pc.className = "pnl-chip " + (pnl >= 0 ? "pnl-pos" : "pnl-neg");
 
+  if (equityHistory[equityHistory.length - 1] !== eq || equityHistory.length < 4) {
+    equityHistory.push(eq);
+  }
+  renderEquityChart();
+
+  document.getElementById("autoRing").className = autoRunning ? "auto-ring on" : "auto-ring";
+  document.getElementById("autoHeadline").textContent = autoRunning ? dict.auto_on_h : dict.auto_ready_h;
+  document.getElementById("actionMsg").textContent = autoRunning ? dict.auto_on_s : dict.auto_ready_s;
+  const btn = document.getElementById("autoToggleBtn");
+  btn.textContent = autoRunning ? dict.auto_stop : dict.auto_start;
+  btn.className = autoRunning ? "btn btn-stop btn-full" : "btn btn-primary btn-full";
+
+  document.getElementById("stScans").textContent = at.ticks_processed || 0;
+  document.getElementById("stTrades").textContent = at.trades_opened_auto || 0;
+  const mlEl = document.getElementById("stMl");
+  mlEl.textContent = at.ml_ready ? "READY" : "STANDBY";
+  mlEl.style.color = at.ml_ready ? "var(--green)" : "var(--blue)";
+
+  // Live Ticker Strip
+  const mk = await api("/api/v1/market");
+  if (mk.ok && mk.data.symbols) {
+    for (const [sym, info] of Object.entries(mk.data.symbols)) {
+      const el = document.getElementById("px_" + sym);
+      if (el && info.close) el.textContent = "$" + Number(info.close).toLocaleString(undefined, {maximumFractionDigits:2});
+    }
+  }
+
+  // Open Positions
+  document.getElementById("posCount").textContent = d.positions.length;
+  const pl = document.getElementById("positionsList");
+  if (!d.positions.length) {
+    pl.innerHTML = `<div class="empty-state"><div class="em-ico">📊</div><div>${dict.t_no_pos}</div></div>`;
+  } else {
+    pl.innerHTML = d.positions.map(p => {
+      const up = p.unrealized_pnl >= 0;
+      const isLong = p.side === "LONG";
+      return `<div class="trade-item">
+        <div class="trade-top">
+          <div class="coin-left">
+            ${coinBadge(p.symbol)}
+            <div>
+              <div style="font-weight:700; font-size:14px;">${p.symbol} <span class="side-tag ${isLong ? 'side-long' : 'side-short'}">${p.side} ${p.leverage}x</span></div>
+              <div style="font-size:11px; color:var(--dim);">Qty: ${p.quantity}</div>
+            </div>
+          </div>
+          <div style="text-align:right; font-weight:800; font-size:15px; color:${up ? 'var(--green)' : 'var(--red)'}; font-variant-numeric:tabular-nums;">
+            ${up ? '+' : ''}${p.unrealized_pnl.toFixed(2)} USDT
+          </div>
+        </div>
+        <div class="trade-meta">
+          <span>Entry $${Number(p.entry_price).toFixed(2)}</span>
+          <span>SL $${Number(p.stop_loss).toFixed(2)}</span>
+          <span>TP $${Number(p.take_profit).toFixed(2)}</span>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  // Pending Approvals
+  document.getElementById("aprCount").textContent = d.pending_approvals.length;
   const al = document.getElementById("approvalsList");
   if (!d.pending_approvals.length) {
-    al.innerHTML = `<div class='sub'>${I18N[lang].no_approvals}</div>`;
+    al.innerHTML = `<div class="empty-state"><div class="em-ico">🛡️</div><div>${dict.t_no_apr}</div></div>`;
   } else {
     al.innerHTML = d.pending_approvals.map(a => `
-      <div class="item">
-        <div><strong>${a.signal.symbol} • ${a.signal.direction}</strong></div>
-        <div class="sub">Entry: ${a.signal.entry_price} | SL: ${a.signal.stop_loss} | TP: ${a.signal.take_profit}</div>
+      <div class="trade-item">
+        <div class="trade-top">
+          <div class="coin-left">${coinBadge(a.signal.symbol)}<strong>${a.signal.symbol}</strong> <span class="side-tag ${a.signal.direction==='LONG'?'side-long':'side-short'}">${a.signal.direction}</span></div>
+          <span style="font-size:12px; color:var(--blue); font-weight:700;">${(a.signal.confidence*100).toFixed(0)}% AI</span>
+        </div>
+        <div class="trade-meta">
+          <span>Entry $${a.signal.entry_price}</span><span>SL $${a.signal.stop_loss}</span><span>TP $${a.signal.take_profit}</span>
+        </div>
         <div class="row" style="margin-top:10px;">
-          <button class="green" onclick="decide('${a.approval_id}','approve')">${I18N[lang].approve}</button>
-          <button class="red" onclick="decide('${a.approval_id}','reject')">${I18N[lang].reject}</button>
+          <button class="btn btn-primary" style="flex:1; padding:8px;" onclick="decide('${a.approval_id}','approve')">${dict.approve}</button>
+          <button class="btn btn-danger" style="flex:1; padding:8px;" onclick="decide('${a.approval_id}','reject')">${dict.reject}</button>
         </div>
       </div>`).join("");
   }
 
-  const pl = document.getElementById("positionsList");
-  if (!d.positions.length) {
-    pl.innerHTML = `<div class='sub'>${I18N[lang].no_positions}</div>`;
-  } else {
-    pl.innerHTML = d.positions.map(p => `
-      <div class="item">
-        <div><strong>${p.symbol} (${p.side})</strong> • ${p.unrealized_pnl >= 0 ? "+" : ""}${p.unrealized_pnl.toFixed(2)} USDT</div>
-        <div class="sub">Entry: ${p.entry_price} | SL: ${p.stop_loss} | TP: ${p.take_profit}</div>
-      </div>`).join("");
-  }
-
   if (showAdvanced) {
-    document.getElementById("gateVal").textContent = d.golive_gate.unlocked ? "UNLOCKED" : `LOCKED (${d.golive_gate.failed_checks.length} left)`;
-    document.getElementById("gateSub").textContent = d.golive_gate.unlocked ? "Real LIVE unlocked." : d.golive_gate.failed_checks.slice(0,4).join(", ");
+    document.getElementById("gateSub").textContent = d.golive_gate.unlocked
+      ? "Go-Live Gate: UNLOCKED"
+      : `Go-Live Gate: LOCKED (${d.golive_gate.failed_checks.length} checks remaining)`;
     await refreshAdvanced();
   }
 }
@@ -341,44 +708,27 @@ async function refreshAll() {
 async function refreshAdvanced() {
   const ag = await api("/api/v1/agents");
   if (ag.ok) {
-    document.getElementById("agentsList").innerHTML = Object.values(ag.data.agents).map(x => `
-      <div class="item"><strong>${x.name}</strong> — ${x.active ? "ON" : "PAUSED"} | Win: ${(x.rolling_win_rate*100).toFixed(0)}%</div>`).join("");
-  }
-  const ml = await api("/api/v1/ml/status");
-  if (ml.ok) {
-    const ch = ml.data.champion;
-    document.getElementById("mlStatusBox").innerHTML = ch
-      ? `<div class="item"><strong>${ch.version}</strong> (${ch.symbol}) • Win ${(ch.metrics.oos_win_rate*100).toFixed(1)}%</div>`
-      : "<div class='sub'>No champion loaded.</div>";
-  }
-  const nw = await api("/api/v1/news");
-  if (nw.ok) {
-    const bo = nw.data.active_macro_blackout;
-    document.getElementById("newsBanner").innerHTML = bo
-      ? `<span class="badge b-warn">BLACKOUT: ${bo.title}</span>`
-      : `<span class="badge b-ok">CLEAR</span>`;
-    const items = nw.data.recent_items || [];
-    document.getElementById("newsList").innerHTML = !items.length ? "<div class='sub'>No headlines.</div>" : items.slice(0,3).map(it => `<div class="item">${it.title}</div>`).join("");
+    document.getElementById("agentsList").innerHTML = Object.values(ag.data.agents).map(x =>
+      `<div class="trade-item" style="padding:10px 12px; display:flex; justify-content:space-between;">
+        <strong>${x.name}</strong>
+        <span style="color:${x.active?'var(--green)':'var(--red)'};">${x.active?'ON':'PAUSED'} • Win ${(x.rolling_win_rate*100).toFixed(0)}%</span>
+      </div>`
+    ).join("");
   }
   const lg = await api("/api/v1/logs");
   if (lg.ok) {
-    document.getElementById("auditBadge").textContent = lg.data.audit_chain_valid ? "Audit Chain: VERIFIED" : "AUDIT TAMPER";
+    document.getElementById("auditBadge").textContent = lg.data.audit_chain_valid ? "✓ Audit Hash-Chain Verified" : "✗ Audit Tamper";
   }
 }
 
 async function toggleAutoTrading() {
+  const btn = document.getElementById("autoToggleBtn");
+  btn.disabled = true;
   const path = autoRunning ? "/api/v1/auto-trading/stop" : "/api/v1/auto-trading/start";
-  document.getElementById("actionMsg").textContent = autoRunning ? "Stopping..." : "Starting AI & training ML...";
+  document.getElementById("actionMsg").textContent = autoRunning ? "Stopping..." : "Bootstrapping AI & training ML...";
   const r = await api(path, {method:"POST", body: JSON.stringify({})});
-  if (!r.ok) {
-    document.getElementById("actionMsg").textContent = r.data.detail || "Action failed";
-  }
-  await refreshAll();
-}
-
-async function simulateSignal() {
-  const r = await api("/api/v1/demo/simulate-signal", {method:"POST"});
-  document.getElementById("actionMsg").textContent = r.ok ? "New trade ready for approval!" : (r.data.detail || "Failed");
+  btn.disabled = false;
+  if (!r.ok) document.getElementById("actionMsg").textContent = r.data.detail || "Action failed";
   await refreshAll();
 }
 
@@ -403,19 +753,6 @@ async function runBacktest() {
 async function runStrategyCompare() {
   const r = await api("/api/v1/backtest/compare-strategies", {method:"POST", body: JSON.stringify({symbol:"ETHUSDT", bars:150, initial_equity:10000})});
   document.getElementById("outputBox").textContent = JSON.stringify(r.data, null, 2);
-}
-
-async function ingestDemoNews() {
-  const r = await api("/api/v1/news/ingest", {method:"POST", body: JSON.stringify({source:"CoinDesk", title:"Bitcoin Spot ETF Approved With Record Inflows"})});
-  document.getElementById("outputBox").textContent = JSON.stringify(r.data, null, 2);
-  await refreshAll();
-}
-
-async function scheduleDemoFomc() {
-  const in5m = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-  const r = await api("/api/v1/news/macro-events", {method:"POST", body: JSON.stringify({title:"FOMC Interest Rate Decision", scheduled_at: in5m, impact:"HIGH"})});
-  document.getElementById("outputBox").textContent = JSON.stringify(r.data, null, 2);
-  await refreshAll();
 }
 </script>
 </body>
