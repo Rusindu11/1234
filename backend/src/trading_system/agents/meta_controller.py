@@ -269,7 +269,7 @@ class MetaController:
         # 4. Compute entry, SL, TP, and cost filter: expected edge > (fees + slippage + funding) * 2
         entry = features.close
         sl_dist = cfg.atr_stop_multiplier * features.atr
-        tp_dist = sl_dist * 1.8
+        tp_dist = sl_dist * 1.45
         if direction == SignalDirection.LONG:
             sl = entry - sl_dist
             tp = entry + tp_dist

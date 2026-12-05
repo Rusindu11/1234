@@ -393,6 +393,44 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
         await state.ws_hub.broadcast("auto_trading_updated", res)
         return res
 
+    @app.post("/api/v1/paper/reset")
+    async def reset_paper_account(user: str = Depends(get_current_user)) -> dict[str, Any]:
+        if state.engine.account.mode != TradingMode.PAPER:
+            raise HTTPException(status_code=400, detail="Reset is only allowed in PAPER mode")
+        was_running = state.autonomous.is_running
+        if was_running:
+            await state.autonomous.stop()
+        paper_eq = max(1000.0, state.config_manager.current.intended_capital_usdt)
+        acct = state.mode_accounts[TradingMode.PAPER]
+        acct.equity_usdt = paper_eq
+        acct.available_balance_usdt = paper_eq
+        acct.used_margin_usdt = 0.0
+        acct.margin_ratio = 0.0
+        acct.day_start_equity_usdt = paper_eq
+        acct.peak_equity_usdt = paper_eq
+        acct.daily_pnl_usdt = 0.0
+        state.paper_executor.positions.clear()
+        state.paper_executor.orders.clear()
+        state.paper_executor.closed_trades.clear()
+        state.engine.closed_trades.clear()
+        state.engine.reviews.clear()
+        state.engine.rejection_log.clear()
+        state.engine.kill_switch.manual_rearm(actor=user)
+        state.engine.monitor._order_timestamps.clear()
+        state.autonomous._ticks_processed = 0
+        state.autonomous._trades_opened_auto = 0
+        state.autonomous._bootstrapped = False
+        try:
+            from sqlalchemy import delete
+            from trading_system.db.models import TradeORM
+            async with state.repo.session_factory() as s:
+                await s.execute(delete(TradeORM))
+                await s.commit()
+        except Exception:
+            pass
+        state.audit_log.append(user, "PAPER_ACCOUNT_RESET", "PAPER", {"equity_usdt": paper_eq})
+        return {"status": "reset", "equity_usdt": paper_eq}
+
     @app.post("/api/v1/mode")
     async def switch_mode(body: ModeSwitchRequest, user: str = Depends(get_current_user)) -> dict[str, Any]:
         cfg = state.config_manager.current
@@ -782,6 +820,8 @@ def create_app(settings: Settings | None = None, http_client=None) -> FastAPI:
                 "atr": f.atr,
                 "rsi": f.rsi,
                 "adx": f.adx,
+                "ema_trend_slope": f.ema_trend_slope,
+                "return_1": f.return_1,
                 "order_book_imbalance": f.order_book_imbalance,
                 "agg_trade_imbalance": f.agg_trade_imbalance,
                 "vpin": f.vpin,

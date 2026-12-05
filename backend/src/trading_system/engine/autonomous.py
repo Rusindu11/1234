@@ -26,6 +26,13 @@ DEFAULT_BASE_PRICES: dict[str, float] = {
 }
 
 
+def _symbol_wave_drift(symbol: str, bar_idx: int) -> float:
+    """Shared deterministic multi-regime wave drift used seamlessly across bootstrap & live paper bars."""
+    offset = sum(ord(ch) for ch in symbol.upper()) % 13
+    t = bar_idx + offset
+    return 0.0038 * math.sin(t / 9.0) + 0.0018 * math.cos(t / 23.0)
+
+
 def generate_realistic_candles(
     symbol: str,
     bars: int = 240,
@@ -44,12 +51,12 @@ def generate_realistic_candles(
 
     for i in range(bars):
         # Smooth trending wave + micro noise so all 8 agents get realistic trend/meanrev/pattern regimes
-        wave = 0.0038 * math.sin(i / 9.0) + 0.0018 * math.cos(i / 23.0)
-        noise = rng.uniform(-0.0015, 0.0015)
+        wave = _symbol_wave_drift(symbol, i)
+        noise = rng.uniform(-0.0012, 0.0012)
         o = px
         c = max(1.0, o * (1.0 + wave + noise))
-        wick_up = max(o, c) * (1.0 + rng.uniform(0.0008, 0.0035))
-        wick_dn = min(o, c) * (1.0 - rng.uniform(0.0008, 0.0035))
+        wick_up = max(o, c) * (1.0 + rng.uniform(0.0007, 0.0024))
+        wick_dn = min(o, c) * (1.0 - rng.uniform(0.0007, 0.0024))
         vol = round(900.0 + abs(wave) * 180_000.0 + rng.uniform(50.0, 400.0), 2)
         candles.append(
             Candle(
@@ -196,9 +203,8 @@ class AutonomousTrader:
             o = self._last_prices.get(sym, 1000.0)
             open_time = int(datetime.now(timezone.utc).timestamp() * 1000) - step_ms
 
-        # Match generate_realistic_candles() cadence per symbol (sustained 18-28 bar trends + realistic micro noise)
-        offset = (sum(ord(ch) for ch in sym) % 13)
-        wave = 0.0038 * math.sin((bar_idx + offset) / 9.0) + 0.0018 * math.cos((bar_idx + offset) / 23.0)
+        # Seamless continuation of generate_realistic_candles() wave cadence (zero phase discontinuity!)
+        wave = _symbol_wave_drift(sym, bar_idx)
         noise = rng.uniform(-0.0011, 0.0011)
         drift = wave + noise
         c = max(1.0, o * (1.0 + drift))

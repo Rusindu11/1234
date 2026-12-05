@@ -98,6 +98,7 @@ class LocalAutoTradingEngine(private val scope: CoroutineScope) {
     )
     private val priceHistories = mutableMapOf<String, MutableList<Double>>()
     private val openPositions = mutableListOf<LocalPosition>()
+    private val peakFavByPosId = mutableMapOf<String, Double>()
     private val closedHistory = mutableListOf<LocalClosedTrade>()
     private val equitySeries = mutableListOf<Double>(1000.0, 1000.0, 1000.0)
 
@@ -175,6 +176,7 @@ class LocalAutoTradingEngine(private val scope: CoroutineScope) {
         val idx = openPositions.indexOfFirst { it.id == positionId }
         if (idx < 0) return
         val p = openPositions.removeAt(idx)
+        peakFavByPosId.remove(p.id)
         val fee = p.quantity * p.markPrice * 0.0005
         val net = p.unrealizedPnl - fee
         realizedBalance += net
@@ -216,6 +218,7 @@ class LocalAutoTradingEngine(private val scope: CoroutineScope) {
         autoOn = false
         killActive = false
         openPositions.clear()
+        peakFavByPosId.clear()
         closedHistory.clear()
         realizedBalance = 1000.0
         dailyRealized = 0.0
@@ -230,8 +233,8 @@ class LocalAutoTradingEngine(private val scope: CoroutineScope) {
     private fun openPositionInternal(symbol: String, side: String, leverage: Int, entry: Double, openedBy: String) {
         tradeCounter++
         val riskUsdt = max(5.0, realizedBalance * 0.01)
-        val slPct = 0.0075 // 0.75% initial protective stop
-        val tpPct = 0.0095 // 0.95% realistic achievable full take-profit target
+        val slPct = 0.0065 // 0.65% initial protective stop
+        val tpPct = 0.0080 // 0.80% realistic achievable full take-profit target
         val sl = if (side == "LONG") entry * (1.0 - slPct) else entry * (1.0 + slPct)
         val tp = if (side == "LONG") entry * (1.0 + tpPct) else entry * (1.0 - tpPct)
         val notional = min(realizedBalance * leverage * 0.35, riskUsdt / slPct)
@@ -286,15 +289,18 @@ class LocalAutoTradingEngine(private val scope: CoroutineScope) {
             val uPct = favMovePct * 100.0 * p.leverage
             val estFee = p.quantity * mark * 0.0005
 
-            // Smart Profit-Lock: once +0.30% in profit, lock SL above entry (+0.10% guaranteed profit!)
+            val peakFav = max(peakFavByPosId[p.id] ?: 0.0, favMovePct)
+            peakFavByPosId[p.id] = peakFav
+
+            // Smart Profit-Lock: once +0.20% in profit, lock SL above entry (+0.08% guaranteed profit!)
             var newSl = p.stopLoss
-            if (favMovePct >= 0.0030) {
-                val lockSl = if (p.side == "LONG") p.entryPrice * 1.0010 else p.entryPrice * 0.9990
+            if (favMovePct >= 0.0020) {
+                val lockSl = if (p.side == "LONG") p.entryPrice * 1.0008 else p.entryPrice * 0.9992
                 newSl = if (p.side == "LONG") max(newSl, lockSl) else min(newSl, lockSl)
             }
-            // Dynamic Profit Trail: once +0.50%+ in profit, trail tightly 0.18% behind peak
-            if (favMovePct >= 0.0050) {
-                val trailSl = if (p.side == "LONG") mark * 0.9982 else mark * 1.0018
+            // Dynamic Profit Trail: once +0.40%+ in profit, trail tightly 0.14% behind peak
+            if (favMovePct >= 0.0040) {
+                val trailSl = if (p.side == "LONG") mark * 0.9986 else mark * 1.0014
                 newSl = if (p.side == "LONG") max(newSl, trailSl) else min(newSl, trailSl)
             }
 
@@ -303,22 +309,24 @@ class LocalAutoTradingEngine(private val scope: CoroutineScope) {
             val hitTp = (p.side == "LONG" && mark >= p.takeProfit) || (p.side == "SHORT" && mark <= p.takeProfit)
             val hitSl = (p.side == "LONG" && mark <= newSl) || (p.side == "SHORT" && mark >= newSl)
 
-            // Active AI Take-Profit: NEVER let a solid green trade turn red when momentum fades or flips!
-            val inNetProfit = uPnl > estFee * 1.8 && favMovePct >= 0.0028
+            // Active AI Take-Profit: NEVER let a solid green trade turn red when momentum fades, pulls back, or flips!
+            val inNetProfit = uPnl > estFee * 1.6 && favMovePct >= 0.0020
             val aiFlipped = mkt != null && (
                 (p.side == "LONG" && mkt.aiSignal == "SELL") ||
                 (p.side == "SHORT" && mkt.aiSignal == "BUY")
             )
             val rsiExhausted = mkt != null && (
-                (p.side == "LONG" && mkt.rsi >= 66.0) ||
-                (p.side == "SHORT" && mkt.rsi <= 34.0)
+                (p.side == "LONG" && mkt.rsi >= 65.0) ||
+                (p.side == "SHORT" && mkt.rsi <= 35.0)
             )
-            val profitTargetLock = favMovePct >= 0.0065 && mkt != null && mkt.aiSignal == "HOLD"
+            val peakPullback = peakFav >= 0.0032 && favMovePct <= peakFav * 0.70
+            val profitTargetLock = favMovePct >= 0.0055 && mkt != null && mkt.aiSignal == "HOLD"
 
             when {
                 hitTp -> toClose.add(p.id to "Take Profit Hit")
                 inNetProfit && aiFlipped -> toClose.add(p.id to "AI Take Profit (Reversal)")
                 inNetProfit && rsiExhausted -> toClose.add(p.id to "AI Take Profit (Peak RSI)")
+                inNetProfit && peakPullback -> toClose.add(p.id to "AI Profit Lock (Peak)")
                 inNetProfit && profitTargetLock -> toClose.add(p.id to "AI Profit Lock")
                 hitSl -> toClose.add(p.id to if (uPnl >= 0) "Profit Trail Lock" else "Stop Loss")
             }

@@ -312,12 +312,12 @@ class RiskManager:
         )
         r_mult = move / r_dist
 
-        # Early Profit-Lock: once trade reaches +0.35R, lock SL above breakeven (+0.12R) so winners don't become losers
-        if r_mult >= 0.35:
+        # Early Profit-Lock: once trade reaches +0.25R, lock SL above breakeven (+0.08R) so green trades don't turn red
+        if r_mult >= 0.25:
             lock_price = (
-                pos.entry_price + 0.12 * r_dist
+                pos.entry_price + 0.08 * r_dist
                 if pos.side == SignalDirection.LONG
-                else pos.entry_price - 0.12 * r_dist
+                else pos.entry_price - 0.08 * r_dist
             )
             should_lock = (
                 (pos.side == SignalDirection.LONG and lock_price > pos.stop_loss)
@@ -328,13 +328,13 @@ class RiskManager:
                     ExitManagementAction(
                         action="TRAIL_SL",
                         new_stop_loss=lock_price,
-                        reason=f"Hit +0.35R: lock profit SL at {lock_price:.4f} (+0.12R)",
+                        reason=f"Hit +0.25R: lock profit SL at {lock_price:.4f} (+0.08R)",
                     )
                 )
 
-        # Mid-run Profit Trail: once past +0.70R (before +1R), trail behind price to lock extra gains
-        if 0.70 <= r_mult < 1.0 and current_atr > 0:
-            tight_trail = min(cfg.atr_trail_multiplier, 1.1) * current_atr
+        # Mid-run Profit Trail: once past +0.55R (before +1R), trail behind price to lock extra gains
+        if 0.55 <= r_mult < 1.0 and current_atr > 0:
+            tight_trail = min(cfg.atr_trail_multiplier, 0.85) * current_atr
             candidate_sl = (
                 current_price - tight_trail
                 if pos.side == SignalDirection.LONG
@@ -349,7 +349,7 @@ class RiskManager:
                     ExitManagementAction(
                         action="TRAIL_SL",
                         new_stop_loss=candidate_sl,
-                        reason=f"Hit +0.70R: tight profit trail SL to {candidate_sl:.4f}",
+                        reason=f"Hit +0.55R: tight profit trail SL to {candidate_sl:.4f}",
                     )
                 )
 

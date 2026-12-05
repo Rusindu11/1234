@@ -411,7 +411,10 @@ PREVIEW_HTML = """<!DOCTYPE html>
       <div class="card">
         <div class="card-title">
           <span id="t_history">Recent Closed Trades</span>
-          <span id="winRatePill" class="pill pill-on">0% Win</span>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span id="winRatePill" class="pill pill-on">0% Win</span>
+            <button id="resetPaperBtn" onclick="resetPaper()" style="background:rgba(255,255,255,.06); border:1px solid var(--border); color:var(--muted); border-radius:99px; padding:4px 9px; font-size:10px; font-weight:700; cursor:pointer;">↻ Reset</button>
+          </div>
         </div>
         <div id="historyList">
           <div class="empty-state"><div class="em-ico">📈</div><div id="t_no_hist">Completed AI trades will appear here automatically.</div></div>
@@ -663,14 +666,17 @@ async function refreshAll() {
 
   // Live Ticker Strip + AI Pulse
   const mk = await api("/api/v1/market");
-  if (mk.ok && mk.data.symbols) {
-    for (const [sym, info] of Object.entries(mk.data.symbols)) {
+  if (mk.ok && mk.data) {
+    const syms = mk.data.symbols || mk.data;
+    for (const [sym, info] of Object.entries(syms)) {
+      if (!info || typeof info !== "object") continue;
       const el = document.getElementById("px_" + sym);
       if (el && info.close) el.textContent = "$" + Number(info.close).toLocaleString(undefined, {maximumFractionDigits:2});
       const sg = document.getElementById("sig_" + sym);
       if (sg && info.rsi != null) {
-        const bull = info.ema_trend_slope > 0 && info.rsi >= 45 && info.rsi < 68;
-        const bear = info.ema_trend_slope < 0 && info.rsi <= 55 && info.rsi > 32;
+        const slope = Number(info.ema_trend_slope || 0);
+        const bull = slope > 0 && info.rsi >= 45 && info.rsi < 68;
+        const bear = slope < 0 && info.rsi <= 55 && info.rsi > 32;
         sg.textContent = bull ? `BUY • RSI ${info.rsi.toFixed(0)}` : (bear ? `SELL • RSI ${info.rsi.toFixed(0)}` : `HOLD • RSI ${info.rsi.toFixed(0)}`);
         sg.style.color = bull ? "var(--green)" : (bear ? "var(--red)" : "var(--muted)");
       }
@@ -802,6 +808,15 @@ async function rearmFromHome() {
   if (!code) code = prompt("Enter 6-digit 2FA code to Re-Arm:") || "";
   const r = await api("/api/v1/emergency/rearm", {method:"POST", body: JSON.stringify({totp_code: code, reason: "Operator re-armed from Home"})});
   if (!r.ok) document.getElementById("actionMsg").textContent = r.data.detail || "Re-arm failed";
+  await refreshAll();
+}
+
+async function resetPaper() {
+  const r = await api("/api/v1/paper/reset", {method:"POST"});
+  if (r.ok) {
+    equityHistory = [1000, 1000, 1000];
+    document.getElementById("actionMsg").textContent = "Paper account reset to $1,000.00";
+  }
   await refreshAll();
 }
 

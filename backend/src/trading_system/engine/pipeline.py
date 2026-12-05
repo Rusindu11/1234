@@ -279,8 +279,8 @@ class TradingEngine:
                 self._record_rejection(meta_dec.rejection)
             return {"status": "black_swan", "playbook": pb}
 
-        # 5b. Active AI Profit-Taking: if open position is in net profit (> 0.25% after fees)
-        # and AI flips opposite, RSI reaches peak exhaustion, or strong gain loses momentum, book profit immediately!
+        # 5b. Active AI Profit-Taking: aggressively book real net profits on peak pullback,
+        # reversal, RSI exhaustion, or momentum fade — NEVER let green winners turn red!
         pos = self.positions.get(sym)
         if pos is not None and pos.entry_price > 0:
             fav_move_pct = (
@@ -288,21 +288,44 @@ class TradingEngine:
                 if pos.side == SignalDirection.LONG
                 else (pos.entry_price - candle.close) / pos.entry_price
             )
-            if fav_move_pct >= 0.0025:
-                ai_reversed = meta_dec.signal is not None and meta_dec.signal.direction != pos.side
+            est_roundtrip_fee = float(pos.quantity) * candle.close * 0.0010
+            net_green = pos.unrealized_pnl > max(0.35, est_roundtrip_fee * 1.5) and fav_move_pct >= 0.0020
+            if net_green:
+                opp_votes = sum(
+                    1
+                    for v in meta_dec.votes
+                    if v.direction != SignalDirection.NEUTRAL and v.direction != pos.side and v.calibrated_confidence >= 0.55
+                )
+                same_votes = sum(
+                    1
+                    for v in meta_dec.votes
+                    if v.direction == pos.side and v.calibrated_confidence >= 0.55
+                )
+                ai_reversed = (
+                    (meta_dec.signal is not None and meta_dec.signal.direction != pos.side)
+                    or (opp_votes >= 1 and opp_votes > same_votes)
+                )
                 rsi_exhausted = (
-                    (pos.side == SignalDirection.LONG and (features.rsi >= 72.0 or (features.rsi >= 67.0 and fav_move_pct >= 0.0060)))
-                    or (pos.side == SignalDirection.SHORT and (features.rsi <= 28.0 or (features.rsi <= 33.0 and fav_move_pct >= 0.0060)))
+                    (pos.side == SignalDirection.LONG and (features.rsi >= 70.0 or (features.rsi >= 65.0 and fav_move_pct >= 0.0045)))
+                    or (pos.side == SignalDirection.SHORT and (features.rsi <= 30.0 or (features.rsi <= 35.0 and fav_move_pct >= 0.0045)))
                 )
-                momentum_faded = fav_move_pct >= 0.0055 and (
-                    (pos.side == SignalDirection.LONG and features.return_1 <= -0.0012)
-                    or (pos.side == SignalDirection.SHORT and features.return_1 >= 0.0012)
+                momentum_faded = fav_move_pct >= 0.0035 and (
+                    (pos.side == SignalDirection.LONG and features.return_1 <= -0.0008)
+                    or (pos.side == SignalDirection.SHORT and features.return_1 >= 0.0008)
                 )
-                if ai_reversed or rsi_exhausted or momentum_faded:
+                peak_pullback = (
+                    pos.mfe_usdt >= max(1.25, est_roundtrip_fee * 4.0)
+                    and pos.unrealized_pnl <= pos.mfe_usdt * 0.70
+                )
+                if ai_reversed or rsi_exhausted or momentum_faded or peak_pullback:
                     reason = (
                         "AI_PROFIT_TAKE_REVERSAL"
                         if ai_reversed
-                        else ("AI_PROFIT_TAKE_EXHAUSTION" if rsi_exhausted else "AI_PROFIT_TAKE_MOMENTUM")
+                        else (
+                            "AI_PROFIT_TAKE_EXHAUSTION"
+                            if rsi_exhausted
+                            else ("AI_PROFIT_TAKE_TRAIL" if peak_pullback else "AI_PROFIT_TAKE_MOMENTUM")
+                        )
                     )
                     pos.mark_price = candle.close
                     profit_trade = await self.executor.close_position(pos, reason=reason)
