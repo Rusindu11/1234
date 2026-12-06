@@ -9,6 +9,8 @@ jobs:
   assemble:
     name: Assemble debug APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # needed to publish the rolling app-debug release
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,7 +39,6 @@ jobs:
           rc=$?
           if [ $rc -ne 0 ]; then
             echo "gradle failed with exit code $rc"
-            # Surface the useful lines as workflow annotations (readable via the API).
             grep -E '(^e: |FAILURE|What went wrong|error:|Exception|Caused by)' build.log | head -25 | while IFS= read -r line; do
               esc=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
               echo "::error file=build.log::$esc"
@@ -47,6 +48,22 @@ jobs:
           fi
           tail -n 5 build.log
 
+      - name: Verify APK
+        id: verify
+        run: |
+          set -e
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          ls -la "$APK"
+          echo "-- must contain these entries:"
+          for e in classes.dex AndroidManifest.xml resources.arsc assets/index.html; do
+            unzip -l "$APK" | grep -q "$e" && echo "ok  $e" || { echo "MISSING $e"; exit 1; }
+          done
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          SIZE=$(stat -c%s "$APK")
+          echo "apk_sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "::notice::CryptoAI-PRO-debug.apk sha256=$SHA size=${SIZE}B"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -54,3 +71,23 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish rolling debug release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-debug
+          name: CryptoAI PRO 1.0.0 — debug build ${{ github.run_number }}
+          prerelease: true
+          overwrite: true
+          files: app/build/outputs/apk/debug/app-debug.apk
+          body: |
+            📱 Installable debug APK of **CryptoAI PRO** (build ${{ github.run_number }}, commit `${{ github.sha }}`).
+
+            **Install:** download `app-debug.apk` on your Android device → enable *Install unknown apps* for your browser/file manager → open the file.
+
+            - Minimum Android: 7.0 (API 24) · Target: Android 14 (API 34)
+            - SHA-256: `${{ steps.verify.outputs.apk_sha256 }}`
+            - Size: ${{ steps.verify.outputs.apk_size }} bytes
+            - Signed with the standard Android debug key (personal use)
+
+            Live trading ("real" mode) requires your own Binance/Bybit API keys, entered in the app's Settings tab; keys are stored AES-256-GCM-encrypted on-device via the Android Keystore and never leave the phone except in signed exchange requests.
