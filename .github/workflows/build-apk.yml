@@ -78,7 +78,7 @@ jobs:
           tag_name: app-debug
           name: CryptoAI PRO 1.0.0 — debug build ${{ github.run_number }}
           prerelease: true
-          overwrite: true
+          overwrite_files: true
           files: app/build/outputs/apk/debug/app-debug.apk
           body: |
             📱 Installable debug APK of **CryptoAI PRO** (build ${{ github.run_number }}, commit `${{ github.sha }}`).
