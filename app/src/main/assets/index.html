@@ -428,6 +428,7 @@ nav .nb{position:absolute;top:4px;right:calc(50% - 22px);min-width:15px;height:1
           <button class="btn ghost sm" id="setClearKeys" data-i18n="set.clear">Delete keys</button>
         </div>
         <div class="hint mt" id="setKeyStatus"></div>
+        <div class="row mt"><button class="btn ghost sm" id="setGuideBtn">🧭 <span data-i18n="set.guide">Live setup guide</span></button></div>
         <div class="hint mt" data-i18n="set.keyWarn"></div>
       </div>
 
@@ -493,6 +494,18 @@ nav .nb{position:absolute;top:4px;right:calc(50% - 22px);min-width:15px;height:1
       </div>
       <button class="btn primary block" id="alertAdd" data-i18n="alert.add">Add alert</button>
       <div class="card mt"><h3 data-i18n="alert.list">Active alerts</h3><div id="alertList"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================== live setup guide ======================= -->
+<div class="modal" id="guideModal">
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="hd"><h3 data-i18n="guide.title">Live trading setup</h3><button class="iconbtn" data-close="guideModal">✕</button></div>
+    <div class="bd">
+      <div id="guideBody" class="small"></div>
+      <div class="row mt"><button class="btn primary" style="flex:1" data-close="guideModal" data-i18n="close">Close</button></div>
     </div>
   </div>
 </div>
@@ -1052,6 +1065,7 @@ const STR = {
     "set.data": "Market data", "set.exchange": "Exchange (public data)", "set.testnet": "Testnet / demo keys",
     "set.exNote": "Public price data needs no account. Signals, chart and paper trading work without any key.",
     "set.keys": "API keys (live trading)", "set.save": "Save", "set.test": "Test connection", "set.clear": "Delete keys",
+    "set.guide": "Live setup guide", "guide.title": "Live trading setup — step by step",
     "set.keyWarn": "Use keys with trading enabled and withdrawal DISABLED. Keys are stored in this app's private storage and only used to sign requests on your device.",
     "set.keySaved": "Keys saved", "set.keyOk": "Connection OK", "set.keyFail": "Connection failed",
     "set.noKeys": "No keys saved",
@@ -1127,6 +1141,7 @@ const STR = {
     "set.data": "වෙළඳපොල දත්ත", "set.exchange": "හුවමාරුව (පොදු දත්ත)", "set.testnet": "Testnet / නියැදි යතුරු",
     "set.exNote": "පොදු මිල දත්ත සඳහා ගිණුමක් අවශ්‍ය නැත. සංඥා, ප්‍රස්තාරය සහ paper වෙළඳාම යතුරක් නැතුවම වැඩ කරයි.",
     "set.keys": "API යතුරු (සැබෑ වෙළඳාම)", "set.save": "සුරකින්න", "set.test": "සම්බන්ධතාව පරීක්ෂා කරන්න", "set.clear": "යතුරු මකන්න",
+    "set.guide": "Live සැකසීමේ උපදෙස්", "guide.title": "සැබෑ වෙළඳාම සැකසීම — පියවරෙන් පියවර",
     "set.keyWarn": "වෙළඳාමට අවසර දී ඇති, නමුත් withdrawal අක්‍රීය කර ඇති යතුරු පමණක් භාවිතා කරන්න. යතුරු මේ app එකේ පෞද්ගලික ගබඩාවේ තබා, ඉල්ලීම් අත්සන් කිරීමට පමණක් භාවිතා කරයි.",
     "set.keySaved": "යතුරු සුරැකුණි", "set.keyOk": "සම්බන්ධතාව සාර්ථකයි", "set.keyFail": "සම්බන්ධතාව අසාර්ථකයි",
     "set.noKeys": "යතුරු සුරකා නැත",
@@ -1140,7 +1155,7 @@ const STR = {
     "alert.below": "පහළ ගිය විට", "alert.add": "සටහන එක් කරන්න", "alert.list": "සක්‍රීය සටහන්", "alert.none": "තවම සටහන් නැත.",
     "alert.hit": "මිල සටහන", "alert.needPrice": "මිලක් ඇතුළත් කරන්න",
     "ai.off": "නිවා දමන්න (ගොඩනඟා ඇති රීති)", "ai.custom": "ඔබේම (OpenAI අනුකූල)",
-    "cancel": "අවලංගු", "confirm": "තහවුරු",
+    "cancel": "අවලංගු", "confirm": "තහවුරු", "close": "වසන්න",
     "ok": "හරි", "error": "දෝෂයක්", "saved": "සුරැකුණි", "copied": "පිටපත් විය",
     "ai.title": "AI පැහැදිලි කිරීම", "ai.generate": "සාදන්න",
     "ai.needKey": "සැකසුම්වල AI යතුරක් එක් කරන්න — නැත්නම් ගොඩනඟා ඇති පැහැදිලි කිරීම භාවිතා කරන්න.",
@@ -2291,7 +2306,7 @@ async function qtyFilter(sym) {
       const step = +x.basePrecision ? Math.pow(10, -+x.basePrecision) : +(x.qtyStep || 0.000001);
       f = { step: step || 0.000001, min: +(x.minOrderQty || 0), dp: Math.max(0, Math.round(-Math.log10(step || 0.000001))) };
     } else {
-      const j = JSON.parse(await httpGet("https://api.binance.com/api/v3/exchangeInfo?symbol=" + sym));
+      const j = JSON.parse(await httpGet(`${liveBase}/api/v3/exchangeInfo?symbol=${sym}`));
       const s = (j.symbols || [])[0] || {};
       const lot = (s.filters || []).find((x) => x.filterType === "LOT_SIZE") || {};
       const step = +(lot.stepSize || 0.000001);
@@ -2863,6 +2878,46 @@ const AI_MODELS = {
   huggingface: "meta-llama/Llama-3.3-70B-Instruct",
   custom: "gpt-4o-mini",
 };
+/* ---------------------------------------------------- live setup guide */
+function renderGuideBody() {
+  const si = state.settings.lang === "si";
+  const L = si
+    ? {
+        intro: "මේ app එකෙන් සැබෑ මුදල් වලින් trade කරන්න පියවර මේවාය. පළමු වතාවට testnet එකෙන් පරීක්ෂා කරලා ඉන්පසුවයි real keys දාන්න.",
+        steps: [
+          'Account එකක් හදා KYC ඉවර කරන්න: <a href="https://www.binance.com/en/register">Binance</a> හෝ <a href="https://www.bybit.com/sign-up">Bybit</a>',
+          "API key හදන්න කලින් <b>2FA සක්‍රීය කරන්න</b>",
+          'API Management එකට ගිහින් "CryptoAI" නමින් key එකක් හදන්න: <a href="https://www.binance.com/en/my/settings/api-management">Binance API</a> · <a href="https://www.bybit.com/app/user/api-management">Bybit API</a>',
+          "Permissions වල <b>Spot trading ON</b>, <b>Withdrawals කවදාවත් ON කරන්න එපා</b>",
+          "හැකි නම් key එකට <b>IP restriction</b> දෙන්න (ඔබේ phone එකේ IP එක විතරයි)",
+          '<b>මුලින්ම testnet:</b> "Testnet / demo keys" ON කරන්න, keys ගන්න: <a href="https://testnet.binance.vision">testnet.binance.vision</a> හෝ <a href="https://testnet.bybit.com">testnet.bybit.com</a> (free). Save → Test connection',
+          "දැන් Trade tab එකෙන් Live mode + පොඩි LIMIT order එකක් දාලා හරි ද බලන්න",
+          "සියල්ල හරි නම් Testnet OFF කරලා real keys Save කරන්න. Bot එකත් Live mode එකේදිම ඔබේ keys වලින් order දාන්න පුළුවන් — Bot tab එකේ max position + daily loss limit set කරලා ඊට පස්සේ Live mode එක select කරන්න",
+        ],
+        warn: "ගාන ඔබේ device එකෙන් පිටතට යන්නේ ඔබේ exchange එකේට යවන signed requests විතරයි. කිසිම app එකක් ලාභය සහතික කරන්න බැහැ — trade කළ මුදල අවදානම ඔබේම දේ.",
+      }
+    : {
+        intro: "What to do to trade with real money. Do the testnet run FIRST, then use real keys.",
+        steps: [
+          'Create an account and finish KYC on <a href="https://www.binance.com/en/register">Binance</a> or <a href="https://www.bybit.com/sign-up">Bybit</a>',
+          "Enable <b>2FA</b> before creating any API key",
+          'Open API Management and create a key named "CryptoAI": <a href="https://www.binance.com/en/my/settings/api-management">Binance API</a> · <a href="https://www.bybit.com/app/user/api-management">Bybit API</a>',
+          "Permissions: <b>Spot trading ON</b>. <b>Never enable Withdrawals</b> on this key",
+          "If possible, restrict the key to <b>your own IP address</b>",
+          '<b>Test first:</b> flip "Testnet / demo keys" ON and grab free keys from <a href="https://testnet.binance.vision">testnet.binance.vision</a> or <a href="https://testnet.bybit.com">testnet.bybit.com</a>. Save → Test connection',
+          "Then place a tiny LIMIT order in Live mode to verify the whole flow end to end",
+          "All green? Flip Testnet OFF, save your real keys. The bot also places orders with your keys in Live mode — set max position + daily loss limit in the Bot tab before enabling Live mode",
+        ],
+        warn: "Your keys never leave this device except inside requests signed for your own exchange. No app can guarantee profit — capital at risk is your responsibility.",
+      };
+  $("guideBody").innerHTML =
+    '<p class="dim" style="margin:2px 0 10px">' + esc(L.intro) + "</p>" +
+    '<ol style="margin:0;padding-left:20px;line-height:1.65">' +
+    L.steps.map((s) => "<li style=\"margin-bottom:8px\">" + s + "</li>").join("") +
+    "</ol>" +
+    '<div class="hint" style="margin-top:10px;border-left:3px solid #f0b90b;padding-left:10px;color:#8b93a7">⚠️ ' + esc(L.warn) + "</div>";
+}
+
 function paintSettings() {
   const s = state.settings;
   $("setLang").value = s.lang;
@@ -3063,6 +3118,7 @@ function bindUI() {
   $("setTestnet").onclick = () => {
     state.settings.testnet = !state.settings.testnet;
     $("setTestnet").classList.toggle("on", state.settings.testnet);
+    qtyFilters = {};
     save(); paintKeyStatus();
   };
   $("setSaveKeys").onclick = () => {
@@ -3074,6 +3130,7 @@ function bindUI() {
     toast(t("set.keySaved"), "ok"); paintKeyStatus();
   };
   $("setTestKeys").onclick = testKeys;
+  $("setGuideBtn").onclick = () => { renderGuideBody(); openSheet("guideModal"); };
   $("setClearKeys").onclick = () => {
     bc(liveEx() + "ClearKeys"); toast(t("saved"), "ok"); paintKeyStatus();
   };

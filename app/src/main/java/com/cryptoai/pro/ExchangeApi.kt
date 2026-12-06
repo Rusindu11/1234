@@ -38,6 +38,45 @@ object ExchangeApi {
 
     private const val TIMEOUT_MS = 20_000
 
+    /* ---------------------------------------------- clock sync (signing) */
+    // Exchanges reject requests whose timestamp drifts too far from server
+    // time. Fetch the server clock once per minute and offset local time.
+
+    private val timeOffsets = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Long>>()
+    private const val OFFSET_TTL_MS = 60_000L
+
+    private fun adjustedNowMs(base: String, exchange: String): Long {
+        val now = System.currentTimeMillis()
+        val cached = timeOffsets[exchange]
+        if (cached != null && now - cached.second < OFFSET_TTL_MS) return now + cached.first
+        return try {
+            val url = if (exchange == "bybit") "$base/v5/market/time" else "$base/api/v3/time"
+            val result = execute("GET", url, null, null, emptyMap())
+            val server = parseServerTimeMs(result.body, exchange)
+            if (server != null && server > 0) {
+                timeOffsets[exchange] = (server - now) to now
+                server
+            } else now
+        } catch (_: Exception) {
+            now
+        }
+    }
+
+    private fun parseServerTimeMs(body: String, exchange: String): Long? = try {
+        val j = JSONObject(body)
+        if (exchange == "bybit") {
+            val res = j.optJSONObject("result")
+            val nano = res?.optString("timeNano")?.trim('"')?.toLongOrNull()
+            val second = res?.optString("timeSecond")?.trim('"')?.toLongOrNull()
+                ?: j.optString("timeSecond").toLongOrNull()
+            nano?.div(1_000_000L) ?: second?.times(1000L)
+        } else {
+            j.optLong("serverTime").takeIf { it > 0 }
+        }
+    } catch (_: Exception) {
+        null
+    }
+
     /* ----------------------------------------------------------- public API */
 
     fun httpGet(url: String, headersJson: String?): String =
@@ -116,7 +155,7 @@ object ExchangeApi {
         params: LinkedHashMap<String, String>,
         paramsJson: String?
     ): String {
-        val timestamp = System.currentTimeMillis().toString()
+        val timestamp = adjustedNowMs(base, "bybit").toString()
         val recvWindow = "5000"
         val headers = linkedMapOf(
             "X-BAPI-API-KEY" to key,
