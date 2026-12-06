@@ -13,6 +13,12 @@ no API keys.
 - AI-assisted trade signals (AST + EMA/RSI/MACD/Bollinger/ATR/Stochastic scoring)
 - Paper trading with TP/SL, limit orders, bot with strategy backtesting
 - AI explanation (optional: OpenRouter / HuggingFace / any OpenAI-compatible endpoint, with your own key)
+- **Agent tab — a built-in paper-trading engine + autonomous AI trading agent**: ATR-based
+  position sizing from your risk %, per-symbol cooldowns, max open positions, daily loss
+  kill-switch, TP/SL/trailing/time exits, equity curve, full decision journal, one-click
+  backtest (TA.backtest), JSON export — and an optional **AI advisor** that vets every entry
+  through your own LLM key (it can veto weak setups, never forces one). Spot long/flat,
+  10,000 USDT paper by default. **Live orders are impossible in this mode.**
 - English / සිංහල UI
 - Installable PWA: add to home screen, offline app shell, works like a native app
 

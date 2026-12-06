@@ -219,6 +219,22 @@ nav .nb{position:absolute;top:4px;right:calc(50% - 22px);min-width:15px;height:1
 .toast{background:rgba(18,26,43,.97);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:11px;padding:9px 13px;font-size:12.5px;max-width:88%;box-shadow:0 8px 24px rgba(0,0,0,.5);animation:up .2s ease}
 .toast.ok{border-left-color:var(--up)}.toast.bad{border-left-color:var(--dn)}
 .grab{width:38px;height:4px;border-radius:3px;background:#2a3757;margin:8px auto 0}
+<style id="agent-css">
+/* ============================== agent ================================= */
+.aj-item{display:flex;gap:8px;padding:6px 0;border-bottom:1px dashed rgba(31,42,66,.8);font-size:11px;line-height:1.45}
+.aj-item:last-child{border-bottom:0}
+.aj-tag{flex:0 0 44px;font-weight:800;font-size:9px;letter-spacing:.5px;text-align:center;border-radius:6px;padding:3px 0;height:fit-content;margin-top:1px}
+.aj-buy{background:rgba(14,203,129,.16);color:var(--up)}
+.aj-sell{background:rgba(246,70,93,.16);color:var(--dn)}
+.aj-ai{background:rgba(240,185,11,.14);color:var(--gold)}
+.aj-warn{background:rgba(240,185,11,.22);color:var(--gold)}
+.aj-info{background:#1d2a45;color:var(--txt)}
+.aj-err{background:rgba(246,70,93,.22);color:var(--dn)}
+.ag-pos{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px dashed rgba(31,42,66,.8)}
+.ag-pos:last-child{border-bottom:0}
+#agEquity{background:#080c15;border:1px solid var(--line);border-radius:var(--rs)}
+#agHalt{display:none;border:1px solid rgba(240,185,11,.5);background:rgba(240,185,11,.12);color:var(--gold);border-radius:var(--rs);padding:8px 10px;font-size:11.5px;margin-top:8px}
+</style>
 </style>
 </head>
 <body>
@@ -391,6 +407,84 @@ nav .nb{position:absolute;top:4px;right:calc(50% - 22px);min-width:15px;height:1
         <div class="log mt" id="botLog"></div>
       </div>
     </section>
+    <section class="tab" id="t-agent">
+      <div class="card tight">
+        <div class="row between">
+          <div class="bb" style="font-size:15px"><span class="botdot" id="agDot"></span><span id="agState">IDLE</span></div>
+          <div class="bb pnl" id="agPnl">—</div>
+        </div>
+        <div id="agHalt"></div>
+        <div class="grid4 mt" id="agStats"></div>
+        <div class="small dim mt" id="agDimLine"></div>
+        <div class="small dim mt" id="agMode"></div>
+      </div>
+      <div class="card">
+        <div class="row between"><h3 style="margin:0">Equity curve</h3><div class="small dim mono" id="agEqNow"></div></div>
+        <canvas id="agEquity" width="640" height="150" style="width:100%;height:150px;display:block;margin-top:8px"></canvas>
+      </div>
+      <div class="grid2">
+        <button class="btn primary" id="agStart">▶ Start agent</button>
+        <button class="btn ghost" id="agStop">■ Stop</button>
+      </div>
+      <div class="grid2 mt">
+        <button class="btn ghost" id="agBacktest">⏱ Backtest</button>
+        <button class="btn ghost" id="agReset">↺ Reset account</button>
+      </div>
+      <div class="hint mt" id="agBtOut" style="display:none"></div>
+      <div class="card">
+        <h3>Strategy</h3>
+        <label class="f"><span class="lb">Strategy</span><select id="agStrat"></select></label>
+        <div class="hint" id="agStratDesc"></div>
+        <div class="grid2 mt">
+          <label class="f" style="margin:0"><span class="lb">Timeframe</span><select id="agTf"></select></label>
+          <label class="f" style="margin:0"><span class="lb">Min confidence</span><input id="agConf" type="number" min="35" max="90" value="60" inputmode="numeric"></label>
+        </div>
+        <div class="grid2 mt">
+          <label class="f" style="margin:0"><span class="lb">Risk / trade %</span><input id="agRisk" type="number" step="0.25" value="1" inputmode="decimal"></label>
+          <label class="f" style="margin:0"><span class="lb">Max position %</span><input id="agMaxPosPct" type="number" step="5" value="25" inputmode="numeric"></label>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Symbol universe</h3>
+        <div class="chips" id="agSymbols"></div>
+        <div class="hint">The agent scans these every cycle (Spot · long/flat only).</div>
+      </div>
+      <div class="card">
+        <h3>Risk guardrails</h3>
+        <div class="grid3">
+          <label class="f" style="margin:0"><span class="lb">Max open pos.</span><input id="agMaxPos" type="number" value="3" inputmode="numeric"></label>
+          <label class="f" style="margin:0"><span class="lb">TP (ATR×)</span><input id="agTpAtr" type="number" step="0.1" value="2.2" inputmode="decimal"></label>
+          <label class="f" style="margin:0"><span class="lb">SL (ATR×)</span><input id="agSlAtr" type="number" step="0.1" value="1.3" inputmode="decimal"></label>
+        </div>
+        <div class="grid3 mt">
+          <label class="f" style="margin:0"><span class="lb">Daily loss stop %</span><input id="agDailyLoss" type="number" step="0.5" value="5" inputmode="decimal"></label>
+          <label class="f" style="margin:0"><span class="lb">Cooldown (min)</span><input id="agCool" type="number" value="10" inputmode="numeric"></label>
+          <label class="f" style="margin:0"><span class="lb">Fee (bps/side)</span><input id="agFeeBps" type="number" value="10" inputmode="numeric"></label>
+        </div>
+        <div class="switchrow"><span>Trailing stop (1 ATR arm · 1.2× trail)</span><div class="sw on" id="agTrail"><i></i></div></div>
+        <div class="switchrow"><span>AI advisor — your LLM reviews entries</span><div class="sw" id="agAi"><i></i></div></div>
+        <div class="hint mt">
+          Paper account (10,000 USDT) · positions sized from ATR stop distance × risk % ·
+          entries need confidence ≥ your limit, cooldown per symbol, max open positions,
+          and stop when the daily loss limit hits. <b>No real orders are ever placed.</b>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row between"><h3 style="margin:0">Open positions</h3><button class="btn ghost sm" id="agCloseAll">Close all</button></div>
+        <div class="list mt" id="agPositions"></div>
+      </div>
+      <div class="card">
+        <h3>AI advisor</h3>
+        <div class="hint" id="agAiOut"></div>
+      </div>
+      <div class="card">
+        <div class="row between"><h3 style="margin:0">Agent journal</h3>
+          <div class="row"><button class="btn ghost sm" id="agExport">Export</button><button class="btn ghost sm" id="agClearLog">Clear</button></div>
+        </div>
+        <div class="log mt" id="agJournal"></div>
+      </div>
+    </section>
+
   </main>
 
   <!-- ================================ nav =============================== -->
@@ -400,6 +494,7 @@ nav .nb{position:absolute;top:4px;right:calc(50% - 22px);min-width:15px;height:1
     <button data-tab="signals"><i>🎯</i><span data-i18n="nav.signals">Signals</span></button>
     <button data-tab="trade"><i>💱</i><span data-i18n="nav.trade">Trade</span><span class="nb" id="navBadge" style="display:none">0</span></button>
     <button data-tab="bot"><i>🤖</i><span data-i18n="nav.bot">Bot</span></button>
+    <button data-tab="agent"><i>🧠</i><span data-i18n="nav.agent">Agent</span></button>
   </nav>
 </div>
 
@@ -1024,7 +1119,7 @@ const ago = (ts) => { const s = Math.floor((now() - ts) / 1000); return s < 60 ?
 /* --------------------------------------------------------------------- i18n */
 const STR = {
   en: {
-    "nav.markets": "Markets", "nav.chart": "Chart", "nav.signals": "Signal", "nav.trade": "Trade", "nav.bot": "Bot",
+    "nav.markets": "Markets", "nav.chart": "Chart", "nav.signals": "Signal", "nav.trade": "Trade", "nav.bot": "Bot", "nav.agent": "Agent",
     "conn.live": "live", "conn.demo": "demo data", "conn.off": "offline", "conn.loading": "loading…",
     "sort.vol": "🔥 Top volume", "sort.gain": "📈 Gainers", "sort.loss": "📉 Losers", "sort.fav": "★ Watchlist",
     "demo.note": "⚠ No exchange connection — showing simulated demo data. Signals & bot work, prices are not real.",
@@ -1100,7 +1195,7 @@ const STR = {
     "live.unsupported": "Live trading is only available in the Android app.",
   },
   si: {
-    "nav.markets": "වෙළඳපොල", "nav.chart": "ප්‍රස්තාරය", "nav.signals": "සංඥා", "nav.trade": "වෙළඳාම", "nav.bot": "රොබෝ",
+    "nav.markets": "වෙළඳපොල", "nav.chart": "ප්‍රස්තාරය", "nav.signals": "සංඥා", "nav.trade": "වෙළඳාම", "nav.bot": "රොබෝ", "nav.agent": "ඒජන්ට්",
     "conn.live": "සජීවී", "conn.demo": "නියැදි දත්ත", "conn.off": "නොබැඳි", "conn.loading": "පූරණය…",
     "sort.vol": "🔥 වැඩිම පරිමාව", "sort.gain": "📈 ඉහළ ගිය", "sort.loss": "📉 පහළ ගිය", "sort.fav": "★ මගේ ලැයිස්තුව",
     "demo.note": "⚠ හුවමාරු සම්බන්ධතාවක් නැත — නියැදි (demo) දත්ත පෙන්වයි. සංඥා සහ රොබෝ වැඩ කරයි, මිල සැබෑ නොවේ.",
@@ -1733,7 +1828,9 @@ function paintRow(row, sym) {
 }
 
 function drawSpark(cv, arr, up) {
+  try {
   const ctx = cv.getContext("2d");
+  if (!ctx) return;
   const w = cv.width, h = cv.height;
   ctx.clearRect(0, 0, w, h);
   if (!arr || arr.length < 2) return;
@@ -1752,6 +1849,7 @@ function drawSpark(cv, arr, up) {
   g.addColorStop(0, up ? "rgba(14,203,129,.35)" : "rgba(246,70,93,.35)");
   g.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = g; ctx.fill();
+  } catch (e) { /* sparkline is non-critical */ }
 }
 
 function paintTickerStrip() {
@@ -2184,6 +2282,7 @@ function switchTab(name) {
   if (name === "signals") paintSignals();
   if (name === "trade") { paintTrade(); }
   if (name === "bot") paintBot();
+  if (name === "agent") paintAgent();
 }
 
 function renderAll() {
@@ -2193,6 +2292,7 @@ function renderAll() {
   paintSignals();
   paintTrade();
   paintBot();
+  bindAgent();
   setConn(state.dataMode === "live" ? "live" : state.dataMode === "demo" ? "demo" : "off");
 }
 
@@ -3179,6 +3279,574 @@ function bindUI() {
 /* ============================================================================
  * BOOT
  * ========================================================================== */
+
+/* ============================================================================
+ * AGENT — built-in paper trading engine + autonomous AI trading agent
+ * ==========================================================================
+ * Browser/WebView safe by design: this module NEVER calls the Android bridge,
+ * NEVER touches exchange credentials and NEVER places real orders. It is a
+ * full paper-trading engine (equity accounting, fees, slippage, ATR stops,
+ * trailing stop, TP/SL, time stop, cooldowns, daily loss kill-switch,
+ * position sizing from risk budget) plus an optional AI advisor that vets
+ * every entry through the user's own LLM endpoint.
+ * ========================================================================== */
+const AGK = "cryptoai.agent.v1";
+
+const AG_STRATEGIES = [
+  { id: "signal",    en: "TA consensus (default)", si: "TA එක්මුතුම",        desc_en: "Enter only when the TA engine verdict is BUY/STRONG BUY with confidence ≥ your minimum.", desc_si: "TA engines verdict එක BUY වගේම confidence ඔබේ අවමයට වඩා වැඩි වුනොත් විතරයි ඇතුල්වන්නේ." },
+  { id: "trend",     en: "Trend follower",         si: "ප්‍රවණතා අනුගාමියා", desc_en: "Long only when trend metrics are UP with a strong EMA alignment (trendScore ≥ 45).", desc_si: "EMA align වීම ප්‍රබල (trendScore ≥ 45) + trend UP නම් විතරයි LONG කිරීම." },
+  { id: "breakout",  en: "Volatility breakout",    si: "Breakout",           desc_en: "Long when price closes above the upper Bollinger band with volume ≥ 1.4× average.", desc_si: "මිල Bollinger ඉහළ බෑන්ඩ් එකට උඩින් volume ≥ 1.4× සාමාන්‍යය එක්ක වැසුනොත් LONG." },
+  { id: "reversion", en: "Mean reversion",         si: "Mean reversion",     desc_en: "Long when RSI < 28 (oversold). Catches snap-backs, worst in strong downtrends.", desc_si: "RSI < 28 (oversold) වුනොත් LONG. Strong downtrend වලදී අවදානම වැඩි." },
+];
+
+function agT(en, si) { return state.settings.lang === "si" ? si : en; }
+function agDefaultCfg() {
+  return {
+    strategy: "signal", tf: "15m", conf: 60, risk: 1.0, maxPosPct: 25, maxPos: 3,
+    tpAtr: 2.2, slAtr: 1.3, dailyLoss: 5, cooldown: 10, feeBps: 10, slipBps: 5,
+    trail: true, aiAdvisor: false, symbols: ["BTCUSDT", "ETHUSDT", "SOLUSDT"],
+  };
+}
+function agFreshAccount() {
+  return {
+    cash: 10000, positions: [], history: [], day: dayKey(), dayStart: 10000,
+    dayRealized: 0, dayTrades: 0, trades: 0, wins: 0, losses: 0,
+    grossWin: 0, grossLoss: 0, peak: 10000, halted: false, started: 0,
+    curve: [{ t: Date.now(), eq: 10000 }], lastTrade: {},
+  };
+}
+function agLoad() {
+  try {
+    const s = JSON.parse(localStorage.getItem(AGK) || "{}");
+    state.agentCfg = Object.assign(agDefaultCfg(), s.cfg || {});
+    state.agent = Object.assign(agFreshAccount(), s.acc || {});
+    state.agentJournal = Array.isArray(s.journal) ? s.journal.slice(0, 200) : [];
+  } catch (e) {
+    state.agentCfg = agDefaultCfg(); state.agent = agFreshAccount(); state.agentJournal = [];
+  }
+}
+function agSave() {
+  try {
+    localStorage.setItem(AGK, JSON.stringify({
+      cfg: state.agentCfg, acc: state.agent, journal: state.agentJournal.slice(0, 200),
+    }));
+  } catch (e) { /* storage full / private mode */ }
+}
+function agEquityMark(sym) {
+  const tk = state.tickers[sym];
+  if (tk && now() - (tk.ts || 0) < 120000) return tk.last;
+  return null;
+}
+function agEquity() {
+  const acc = state.agent;
+  let eq = acc.cash;
+  (acc.positions || []).forEach((p) => { eq += p.qty * (agEquityMark(p.sym) || p.entry); });
+  return eq;
+}
+function agJournalAdd(tag, msg) {
+  state.agentJournal = state.agentJournal || [];
+  state.agentJournal.unshift({ t: Date.now(), tag: tag, msg: msg });
+  if (state.agentJournal.length > 200) state.agentJournal.length = 200;
+  agSave();
+  paintAgentJournal();
+}
+
+/* ------------------------------------------------------------- strategies */
+function agStrategy(rep, id) {
+  if (!rep || !rep.ok) return null;
+  const v = rep.verdict, m = rep.metrics || {};
+  switch (id) {
+    case "trend":
+      if (m.trend === "UP" && (rep.trendScore || 0) >= 45) return { side: 1, reason: "trend UP · score " + rep.trendScore };
+      return null;
+    case "breakout":
+      if (m.bbUpper != null && rep.price > m.bbUpper && (m.volRatio || 0) >= 1.4)
+        return { side: 1, reason: "Bollinger breakout · vol×" + Number(m.volRatio).toFixed(1) };
+      return null;
+    case "reversion":
+      if (m.rsi != null && m.rsi < 28) return { side: 1, reason: "RSI oversold (" + m.rsi + ")" };
+      if (m.rsi != null && m.rsi > 76) return { side: -1, reason: "RSI overbought (" + m.rsi + ")" };
+      return null;
+    case "signal":
+    default:
+      if (v === "BUY" || v === "STRONG BUY") return { side: 1, reason: "TA verdict " + v };
+      if (v === "SELL" || v === "STRONG SELL") return { side: -1, reason: "TA verdict " + v };
+      return null;
+  }
+}
+
+/* ------------------------------------------------------------ AI advisor */
+let agAiLastWarn = 0;
+async function agAiReview(sym, rep, side) {
+  const s = state.settings;
+  if (!s.aiKey || s.aiProvider === "off") return { unavailable: true };
+  const m = rep.metrics || {};
+  const prompt = [
+    "You are a risk-averse crypto spot trading agent. Judge ONLY from the data.",
+    "Reply with compact JSON only: {\"action\":\"buy\"|\"pass\",\"confidence\":0-100,\"reason\":\"<=140 chars\"}",
+    "Symbol: " + sym + " · verdict " + rep.verdict + " · score " + rep.score + " · confidence " + rep.confidence,
+    "RSI " + m.rsi + " · MACD hist " + m.macdHist + " · trend " + m.trend + " · ATR% " + m.atrPct + " · volRatio " + m.volRatio,
+    (rep.levels ? "TP " + rep.levels.tp + " SL " + rep.levels.sl : "no levels"),
+    side > 0 ? "Proposed action: ENTER LONG." : "Proposed action: none (informational).",
+  ].join("\n");
+  let url, headers;
+  if (s.aiProvider === "openrouter") { url = "https://openrouter.ai/api/v1/chat/completions"; }
+  else if (s.aiProvider === "huggingface") { url = "https://router.huggingface.co/v1/chat/completions"; }
+  else { url = s.aiBase || "https://api.openai.com/v1/chat/completions"; }
+  headers = { Authorization: "Bearer " + s.aiKey };
+  try {
+    const raw = await httpPost(url, JSON.stringify({
+      model: s.aiModel || "meta-llama/llama-3.3-70b-instruct:free",
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.2, max_tokens: 160,
+    }), headers);
+    const j = JSON.parse(raw);
+    const txt = (((j.choices || [])[0] || {}).message || {}).content || "";
+    const mm = txt.match(/\{[\s\S]*\}/);
+    if (!mm) return null;
+    const o = JSON.parse(mm[0]);
+    const action = String(o.action || "pass").toLowerCase().indexOf("buy") === 0 ? "buy" : "pass";
+    return { action, confidence: clamp(Math.round(+o.confidence || 0), 0, 100), reason: String(o.reason || "").slice(0, 180) };
+  } catch (e) {
+    if (now() - agAiLastWarn > 3600000) { agAiLastWarn = now(); agJournalAdd("WARN", agT("AI advisor unavailable: ", "AI උපදේශක ක්‍රියා නොකරයි: ") + (e && e.message ? e.message : e)); }
+    return { unavailable: true, err: String(e && e.message || e) };
+  }
+}
+
+/* ---------------------------------------------------------------- engine */
+function agFeeUsd(notional) { return notional * (state.agentCfg.feeBps || 10) / 1e4; }
+function agSlip(price, side) { const s = (state.agentCfg.slipBps || 5) / 1e4; return side > 0 ? price * (1 + s) : price * (1 - s); }
+
+function agOpenLong(sym, price, rep, reason) {
+  const cfg = state.agentCfg, acc = state.agent;
+  const m = rep.metrics || {}; const atr = m.atr || price * 0.01;
+  const eq = agEquity();
+  const slDist = Math.max(atr * (cfg.slAtr || 1.3), price * 0.002);
+  const tpDist = atr * (cfg.tpAtr || 2.2);
+  let qty = (eq * (cfg.risk || 1) / 100) / slDist;
+  const maxNotional = eq * (cfg.maxPosPct || 25) / 100;
+  if (qty * price > maxNotional) qty = maxNotional / price;
+  qty = Math.floor(qty * 1e6) / 1e6;
+  const fill = agSlip(price, 1);
+  const notional = qty * fill;
+  const fee = agFeeUsd(notional);
+  if (qty <= 0 || notional + fee > acc.cash) { agJournalAdd("WARN", sym + ": " + agT("not enough paper cash for entry", "ඇතුල්වීමට ප්‍රමාණවත් paper මුදල් නැත")); return false; }
+  if (notional < 5) { agJournalAdd("WARN", sym + ": " + agT("position below $5 minimum", "ස්ථානය $5 ටත් අඩුයි")); return false; }
+  acc.cash -= notional + fee;
+  acc.positions.push({
+    id: uid(), sym, qty, entry: fill, tp: fill + tpDist, sl: fill - slDist,
+    peak: fill, atr, ts: now(), reason, cost: notional + fee, trailOn: false,
+  });
+  (acc.lastTrade = acc.lastTrade || {})[sym] = now();
+  acc.dayTrades++;
+  agJournalAdd("BUY", sym.replace("USDT", "/USDT") + " @ " + fmtPrice(fill) + " · qty " + fmtQty(qty) +
+    " · TP " + fmtPrice(fill + tpDist) + " · SL " + fmtPrice(fill - slDist) + " · " + reason);
+  haptic(40);
+  notify(agT("Agent entry", "Agent ඇතුළුවීම"), sym + " LONG @ " + fmtPrice(fill), "ok");
+  return true;
+}
+
+function agClose(pos, price, reason) {
+  const acc = state.agent;
+  const fill = agSlip(price, -1);
+  const proceeds = pos.qty * fill;
+  const fee = agFeeUsd(proceeds);
+  acc.cash += proceeds - fee;
+  const pnl = proceeds - fee - (pos.cost || pos.qty * pos.entry);
+  acc.trades++; acc.dayTrades++;
+  if (pnl >= 0) { acc.wins++; acc.grossWin += pnl; } else { acc.losses++; acc.grossLoss += -pnl; }
+  acc.dayRealized += pnl;
+  acc.positions = acc.positions.filter((p) => p.id !== pos.id);
+  acc.history = (acc.history || []).concat([{ id: pos.id, sym: pos.sym, qty: pos.qty, entry: pos.entry, exit: fill, pnl, pct: (pnl / Math.max(pos.cost || 1, 1e-9)) * 100, reason, ts: now() }]);
+  (acc.lastTrade = acc.lastTrade || {})[pos.sym] = now();
+  agJournalAdd(pnl >= 0 ? "SELL" : "SELL", pos.sym.replace("USDT", "/USDT") + " @ " + fmtPrice(fill) +
+    " · " + reason + " · PnL " + (pnl >= 0 ? "+" : "") + fmtUsd(pnl));
+  notify(pnl >= 0 ? agT("Agent profit", "Agent ලාභය") : agT("Agent loss", "Agent පාඩුව"),
+    pos.sym + " · " + (pnl >= 0 ? "+" : "") + fmtUsd(pnl), pnl >= 0 ? "ok" : "bad");
+  return pnl;
+}
+
+async function agManage(pos, candles, rep) {
+  const cfg = state.agentCfg, acc = state.agent;
+  const mark = candles.length ? candles[candles.length - 1].c : pos.entry;
+  pos.peak = Math.max(pos.peak || pos.entry, mark);
+  if (cfg.trail) {
+    if (mark >= pos.entry + (pos.atr || 0)) pos.trailOn = true;
+    if (pos.trailOn) pos.sl = Math.max(pos.sl, pos.peak - (pos.atr || 0) * 1.2);
+  }
+  let reason = null;
+  if (mark >= pos.tp) reason = "TP";
+  else if (mark <= pos.sl) reason = pos.trailOn && pos.sl > pos.entry ? "TRAIL" : "SL";
+  else if (now() - pos.ts > 72 * 3600 * 1000) reason = "TIME";
+  else if (rep && rep.ok) {
+    const v = rep.verdict || "";
+    if ((v === "SELL" || v === "STRONG SELL") && (rep.confidence || 0) >= Math.max(cfg.conf || 60, 60)) reason = "SIGNAL";
+  }
+  if (reason) agClose(pos, mark, reason);
+}
+
+async function agMaybeEnter(sym, candles, rep) {
+  const cfg = state.agentCfg, acc = state.agent;
+  if (acc.halted) return;
+  if ((acc.positions || []).length >= (cfg.maxPos || 3)) return;
+  if ((acc.dayTrades || 0) >= 25) return;
+  const last = (acc.lastTrade || {})[sym] || 0;
+  if (now() - last < (cfg.cooldown || 10) * 60000) return;
+  const dayStart = acc.dayStart || 10000;
+  if (acc.dayRealized <= -(dayStart * (cfg.dailyLoss || 5) / 100)) {
+    if (!acc.halted) {
+      acc.halted = true;
+      agJournalAdd("BLOCK", agT("Daily loss limit hit — agent halted until tomorrow", "දෛනික පාඩු සීමාව — Agent එක හෙට වනතුරු නතර කරන ලදී"));
+      notify(agT("Agent halted", "Agent නතරයි"), agT("Daily loss stop reached", "දෛනික පාඩු සීමාවට ළඟා වුනා"), "bad");
+    }
+    return;
+  }
+  const price = candles.length ? candles[candles.length - 1].c : agEquityMark(sym);
+  if (!price) return;
+  const dec = agStrategy(rep, cfg.strategy);
+  if (!dec) return;
+  if (dec.side < 0) { agJournalAdd("INFO", sym + ": " + dec.reason + " · " + agT("ignored — spot is long-only", "තියෙන්නේ long-only නිසා නොසලකා හරින ලදී")); return; }
+  if ((rep.confidence || 0) < (cfg.conf || 60)) return;
+
+  let reason = dec.reason + " · conf " + rep.confidence;
+  if (cfg.aiAdvisor) {
+    const ad = await agAiReview(sym, rep, 1);
+    if (ad && !ad.unavailable) {
+      agJournalAdd("AI", sym.replace("USDT", "/USDT") + " · " + ad.action.toUpperCase() + " (" + ad.confidence + ") — " + ad.reason);
+      if (ad.action !== "buy" || ad.confidence < 50) {
+        agJournalAdd("BLOCK", sym.replace("USDT", "/USDT") + " · " + agT("vetoed by AI advisor", "AI උපදේශකයා විසින් veto කරන ලදී"));
+        return;
+      }
+      reason += " · AI-endorsed";
+    }
+  }
+  agOpenLong(sym, price, rep, reason);
+}
+
+let agentBusy = false;
+async function agentCycle() {
+  if (agentBusy) return;
+  if (!state.agentOn) return;
+  if (document.hidden) return;
+  if (now() - (state.agentLast || 0) < 12000) return;
+  agentBusy = true; state.agentLast = now();
+  try {
+    const acc = state.agent;
+    if (acc.day !== dayKey()) {
+      acc.day = dayKey(); acc.dayStart = agEquity(); acc.dayRealized = 0; acc.dayTrades = 0; acc.halted = false;
+      agJournalAdd("INFO", agT("New trading day — limits reset", "අලුත් වෙළඳ දිනය — සීමා යලි සකස් කරන ලදී"));
+    }
+    const syms = (state.agentCfg.symbols || []).slice(0, 8);
+    for (const sym of syms) {
+      try {
+        const candles = await fetchKlinesSmart(sym, state.agentCfg.tf, 200);
+        const rep = TA ? TA.analyze(candles) : null;
+        const pos = (acc.positions || []).find((p) => p.sym === sym);
+        if (pos) await agManage(pos, candles, rep);
+        else await agMaybeEnter(sym, candles, rep);
+      } catch (e) {
+        agJournalAdd("ERR", sym + ": " + (e && e.message ? e.message : e));
+      }
+    }
+    // equity snapshot
+    const eq = agEquity();
+    acc.peak = Math.max(acc.peak || eq, eq);
+    acc.curve = (acc.curve || []).concat([{ t: now(), eq: Math.round(eq * 100) / 100 }]);
+    if (acc.curve.length > 240) acc.curve.splice(0, acc.curve.length - 240);
+    // daily halt check (realized)
+    if (!acc.halted && acc.dayRealized <= -((acc.dayStart || eq) * (state.agentCfg.dailyLoss || 5) / 100)) acc.halted = true;
+    agSave();
+    paintAgent();
+  } catch (e) {
+    console.warn("agentCycle", e);
+    agJournalAdd("ERR", String(e && e.message || e));
+  } finally {
+    agentBusy = false;
+  }
+}
+
+/* ------------------------------------------------------------------ UI */
+function agMarkPrice(p) { return agEquityMark(p.sym) || p.entry; }
+
+function paintAgent() {
+  const acc = state.agent, cfg = state.agentCfg;
+  if (!acc) return;
+  const eq = agEquity();
+  const pnlPct = ((eq - 10000) / 10000) * 100;
+  $("agDot").className = "botdot" + (state.agentOn ? " run" : "");
+  $("agState").textContent = state.agentOn ? agT("RUNNING", "ක්‍රියාත්මයි") : agT("IDLE", "අක්‍රීයයි");
+  const el = $("agPnl");
+  el.textContent = (eq >= 10000 ? "+" : "") + fmtUsd(eq - 10000) + " (" + (pnlPct >= 0 ? "+" : "") + pnlPct.toFixed(2) + "%)";
+  el.className = "bb pnl " + (eq >= 10000 ? "up" : "dn");
+
+  const wr = acc.trades ? Math.round((acc.wins / acc.trades) * 100) : 0;
+  const pf = acc.grossLoss > 0 ? acc.grossWin / acc.grossLoss : (acc.grossWin > 0 ? 99 : 0);
+  const curve = acc.curve || [];
+  let peak = 10000, maxDD = 0;
+  curve.forEach((p) => { peak = Math.max(peak, p.eq); maxDD = Math.max(maxDD, peak > 0 ? ((peak - p.eq) / peak) * 100 : 0); });
+
+  $("agStats").innerHTML = [
+    [agT("Equity", "වටිනාකම"), fmtUsd(eq), eq >= 10000 ? "up" : "dn"],
+    [agT("Win rate", "දිනුම් %"), wr + "%", wr >= 50 ? "up" : ""],
+    [agT("Trades", "වෙළඳාම්"), String(acc.trades || 0), ""],
+    [agT("Profit factor", "ලාභ සාධකය"), pf.toFixed(2), pf >= 1 ? "up" : "dn"],
+  ].map(([k, v, c]) => '<div class="metric"><div class="k">' + esc(k) + '</div><div class="v ' + c + '">' + esc(v) + "</div></div>").join("");
+
+  $("agDimLine").textContent =
+    "Peak " + fmtUsd(acc.peak || eq) + " · MaxDD " + maxDD.toFixed(1) + "% · Day " +
+    (acc.dayRealized >= 0 ? "+" : "") + fmtUsd(acc.dayRealized || 0) + " · " + (acc.positions || []).length + " open";
+
+  $("agMode").textContent = (B ? "Android WebView · " : "Browser · ") +
+    agT("paper pilot — real orders are impossible from this mode", "paper නියමු — මෙතැනදී ඇත්ත orders දෙන්න බැහැ");
+
+  const halt = $("agHalt");
+  if (acc.halted) {
+    halt.style.display = "block";
+    halt.textContent = "⚠ " + agT("Daily loss limit reached. New entries are blocked until the next day. Manage exits or Reset account to resume.",
+                                     "දෛනික පාඩු සීමාව. හෙට වනතුරු අලුත් ඇතුල්වීම් නතරයි. දිගටම යාමට exits කළමනාකරණය කරන්න හෝ Reset කරන්න.");
+  } else halt.style.display = "none";
+
+  $("agEqNow").textContent = fmtUsd(eq);
+  $("agAiOut").textContent = cfg.aiAdvisor
+    ? (state.settings.aiKey && state.settings.aiProvider !== "off"
+        ? agT("Advisor active — every entry is reviewed by your LLM (" + (state.settings.aiModel || "default model") + "). It can veto weak setups; it never forces one.",
+              "උපදේශකයා සක්‍රීයයි — හැම ඇතුල්වීමක්ම ඔබේ LLM (" + (state.settings.aiModel || "default model") + ") එකෙන් review වෙයි. අඩු තත්ත්ව setups veto කරන්න පුළුවන්; නමුත් ඇතුල්වීම force කරන්නේ නැහැ.")
+        : agT("Advisor ON but no AI key set — add one in Settings → AI explanation (or the agent uses the deterministic engine only).",
+              "උපදේශකයා ON, නමුත් AI key එකක් නැහැ — Settings → AI explanation එකට key එකක් දෙන්න (නැත්නම් deterministic engine එක විතරයි වැඩ කරන්නේ)."))
+    : agT("Advisor off — the deterministic TA engine decides entries alone. Enable it to have your LLM double-check every entry.",
+          "උපදේශකයා off — තීරණ ගන්නේ deterministic TA engine එක විතරයි. හැම entry එකක්ම LLM එකෙන් දෙපාරක් බලන්න ON කරන්න.");
+
+  // form state
+  $("agStrat").value = cfg.strategy;
+  $("agTf").value = cfg.tf;
+  $("agConf").value = cfg.conf;
+  $("agRisk").value = cfg.risk;
+  $("agMaxPosPct").value = cfg.maxPosPct;
+  $("agMaxPos").value = cfg.maxPos;
+  $("agTpAtr").value = cfg.tpAtr;
+  $("agSlAtr").value = cfg.slAtr;
+  $("agDailyLoss").value = cfg.dailyLoss;
+  $("agCool").value = cfg.cooldown;
+  $("agFeeBps").value = cfg.feeBps;
+  $("agTrail").classList.toggle("on", !!cfg.trail);
+  $("agAi").classList.toggle("on", !!cfg.aiAdvisor);
+  $("agStratDesc").textContent = (AG_STRATEGIES.find(s => s.id === cfg.strategy) || AG_STRATEGIES[0])[state.settings.lang === "si" ? "desc_si" : "desc_en"];
+
+  paintAgentPositions();
+  paintAgentJournal();
+  drawAgentCurve();
+  $("agSymbols").querySelectorAll("[data-agsym]").forEach((c) => c.classList.toggle("on", (cfg.symbols || []).indexOf(c.dataset.agsym) >= 0));
+}
+
+function paintAgentPositions() {
+  const box = $("agPositions");
+  const acc = state.agent;
+  const ps = acc.positions || [];
+  if (!ps.length) { box.innerHTML = '<div class="empty">' + agT("No open positions — the agent enters on qualifying setups only.", "විවෘත ස්ථාන නැත — Agent එක සුදුසු setups ඇති විට විතරයි ඇතුල්වන්නේ.") + "</div>"; return; }
+  box.innerHTML = ps.map((p) => {
+    const mark = agMarkPrice(p);
+    const pnl = (mark - p.entry) * p.qty;
+    const pnlPct = ((mark - p.entry) / p.entry) * 100;
+    return '<div class="ag-pos"><div><b>' + esc(p.sym.replace("USDT", "/USDT")) +
+      '</b> <span class="small dim">@ ' + fmtPrice(p.entry) + '</span>' +
+      '<div class="small dim">qty ' + fmtQty(p.qty) + ' · TP ' + fmtPrice(p.tp) + ' · SL ' + fmtPrice(p.sl) +
+      (p.trailOn ? ' · <span class="up">trail ↑</span>' : '') + '</div></div>' +
+      '<div style="text-align:right"><div class="bb ' + (pnl >= 0 ? "up" : "dn") + '">' + (pnl >= 0 ? "+" : "") + fmtUsd(pnl) +
+      ' <span class="small">(' + (pnlPct >= 0 ? "+" : "") + pnlPct.toFixed(2) + '%)</span></div>' +
+      '<button class="btn ghost sm mt" data-agclose="' + p.id + '">' + agT("close", "වසන්න") + "</button></div></div>";
+  }).join("");
+  box.querySelectorAll("[data-agclose]").forEach((b) => {
+    b.onclick = () => {
+      const pos = (state.agent.positions || []).find((x) => x.id === b.dataset.agclose);
+      if (pos) { const price = agMarkPrice(pos); agClose(pos, price, "MANUAL"); agSave(); paintAgent(); }
+    };
+  });
+}
+
+function paintAgentJournal() {
+  const box = $("agJournal");
+  if (!box) return;
+  const items = state.agentJournal || [];
+  if (!items.length) { box.innerHTML = '<div class="empty">' + agT("Waiting for the first cycle… press ▶ Start agent, or hit Backtest.", "පළමු චක්‍රය එනතුරු රැඳී සිටි... ▶ Start agent ඔබන්න, එහෙම නැත්නම් Backtest කරන්න.") + "</div>"; return; }
+  const tagClass = { BUY: "aj-buy", SELL: "aj-sell", AI: "aj-ai", BLOCK: "aj-warn", WARN: "aj-warn", INFO: "aj-info", ERR: "aj-err" };
+  box.innerHTML = items.slice(0, 60).map((j) => {
+    const d = new Date(j.t);
+    const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + " " + d.toLocaleDateString();
+    return '<div class="aj-item"><div class="aj-tag ' + (tagClass[j.tag] || "aj-info") + '">' + esc(j.tag) + '</div>' +
+      '<div><div class="dim">' + esc(time) + '</div><div>' + esc(j.msg) + "</div></div></div>";
+  }).join("");
+}
+
+function drawAgentCurve() {
+  try {
+  const cv = $("agEquity"); if (!cv) return;
+  const ctx = cv.getContext && cv.getContext("2d");
+  if (!ctx) return;
+  const w = cv.width, h = cv.height;
+  ctx.clearRect(0, 0, w, h);
+  const pts = (state.agent && state.agent.curve) || [];
+  // start-of-day baseline at 10k (account inception)
+  const base = 10000;
+  ctx.strokeStyle = "rgba(139,147,167,.35)";
+  ctx.setLineDash([4, 4]);
+  const maxV = Math.max.apply(null, pts.map(p => p.eq).concat([base]));
+  const minV = Math.min.apply(null, pts.map(p => p.eq).concat([base]));
+  const rg = Math.max(1e-9, maxV - minV);
+  const yBase = h - 8 - ((base - minV) / rg) * (h - 16);
+  ctx.beginPath(); ctx.moveTo(0, yBase); ctx.lineTo(w, yBase); ctx.stroke();
+  ctx.setLineDash([]);
+  if (pts.length < 2) {
+    ctx.fillStyle = "#8b93a7"; ctx.font = "12px system-ui";
+    ctx.fillText(agT("waiting for the first cycles…", "පළමු චක්‍ර බලාපොරොත්තුවෙන්…"), 18, h / 2);
+    return;
+  }
+  ctx.beginPath();
+  pts.forEach((p, i) => {
+    const x = (i / (pts.length - 1)) * (w - 4) + 2;
+    const y = h - 8 - ((p.eq - minV) / rg) * (h - 16);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  });
+  const up = pts[pts.length - 1].eq >= base;
+  ctx.strokeStyle = up ? "#0ecb81" : "#f6465d";
+  ctx.lineWidth = 2; ctx.stroke();
+  ctx.lineTo(w - 2, h); ctx.lineTo(2, h); ctx.closePath();
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, up ? "rgba(14,203,129,.35)" : "rgba(246,70,93,.35)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g; ctx.fill();
+  const lastY = h - 8 - ((pts[pts.length - 1].eq - minV) / rg) * (h - 16);
+  ctx.beginPath(); ctx.arc(w - 3, lastY, 3, 0, Math.PI * 2); ctx.fillStyle = up ? "#0ecb81" : "#f6465d"; ctx.fill();
+  } catch (e) { /* canvas is non-critical */ }
+}
+
+
+function bindAgent() {
+  if (state.agentBound) return;
+  state.agentBound = true;
+  agLoad();
+
+  // strategy + timeframe selects
+  const sSel = $("agStrat");
+  sSel.innerHTML = AG_STRATEGIES.map(s => '<option value="' + s.id + '">' + (state.settings.lang === "si" ? s.si : s.en) + "</option>").join("");
+  const tSel = $("agTf");
+  tSel.innerHTML = TFS.map(tf => '<option value="' + tf + '">' + tf + "</option>").join("");
+
+  // symbol chips
+  const symBox = $("agSymbols");
+  symBox.innerHTML = WATCHLIST.map(s => '<button class="chip" data-agsym="' + s + '">' + esc(s.replace("USDT", "")) + "</button>").join("");
+  symBox.querySelectorAll("[data-agsym]").forEach((c) => {
+    c.onclick = () => {
+      const list = state.agentCfg.symbols || (state.agentCfg.symbols = []);
+      const i = list.indexOf(c.dataset.agsym);
+      if (i >= 0) list.splice(i, 1); else list.push(c.dataset.agsym);
+      if (!list.length) list.push("BTCUSDT");
+      agSave(); paintAgent(); haptic(15);
+    };
+  });
+
+  const num = (id, key, isFloat) => {
+    $(id).onchange = (e) => {
+      const v = isFloat ? parseFloat(e.target.value) : parseInt(e.target.value, 10);
+      if (!isNaN(v)) { state.agentCfg[key] = v; agSave(); paintAgent(); }
+    };
+  };
+  $("agStrat").onchange = (e) => { state.agentCfg.strategy = e.target.value; agSave(); paintAgent(); };
+  $("agTf").onchange = (e) => { state.agentCfg.tf = e.target.value; agSave(); paintAgent(); };
+  num("agConf", "conf", false);
+  num("agRisk", "risk", true);
+  num("agMaxPosPct", "maxPosPct", true);
+  num("agMaxPos", "maxPos", false);
+  num("agTpAtr", "tpAtr", true);
+  num("agSlAtr", "slAtr", true);
+  num("agDailyLoss", "dailyLoss", true);
+  num("agCool", "cooldown", false);
+  num("agFeeBps", "feeBps", false);
+
+  $("agTrail").onclick = () => { state.agentCfg.trail = !state.agentCfg.trail; $("agTrail").classList.toggle("on", state.agentCfg.trail); agSave(); };
+  $("agAi").onclick = () => { state.agentCfg.aiAdvisor = !state.agentCfg.aiAdvisor; $("agAi").classList.toggle("on", state.agentCfg.aiAdvisor); agSave(); paintAgent(); haptic(15); };
+
+  $("agStart").onclick = () => {
+    if (state.agentOn) return;
+    state.agentOn = true;
+    state.agent.started = now();
+    state.agent.halted = false;
+    agJournalAdd("INFO", agT("Agent started — scanning ", "Agent ආරම්භ විය — පරීක්ෂා කරනවා: ") + (state.agentCfg.symbols || []).join(", ") + " · " + state.agentCfg.tf);
+    notify(agT("Agent started", "Agent ආරම්භයි"), (state.agentCfg.symbols || []).length + " pairs · " + state.agentCfg.tf, "ok");
+    $("agStart").textContent = agT("● Running…", "● ක්‍රියාත්මයි…");
+    paintAgent();
+    agentCycle();
+  };
+  $("agStop").onclick = () => {
+    if (!state.agentOn) return;
+    state.agentOn = false;
+    agJournalAdd("INFO", agT("Agent stopped by user", "Agent එක පරිශීලකයා විසින් නතර කරන ලදී"));
+    notify(agT("Agent stopped", "Agent නතරයි"), "", "bad");
+    $("agStart").textContent = agT("▶ Start agent", "▶ Agent ආරම්භ කරන්න");
+    paintAgent();
+  };
+  $("agReset").onclick = () => {
+    openOk(agT("Reset agent account?", "Agent ගිණුම reset කරන්නද?"),
+      agT("Cash back to 10,000 USDT, positions & stats wiped. Config and journal stay.", "මුදල් 10,000 USDT, ස්ථාන සහ සංඛ්‍යාලේඛන මකනු ඇත. සැකසීම සහ journal ඉතිරි වෙනවා."),
+      () => {
+        const cfg = state.agentCfg;
+        state.agent = agFreshAccount();
+        state.agentCfg = cfg;
+        agJournalAdd("INFO", agT("Account reset to 10,000 USDT", "ගිණුම 10,000 USDT ට reset කළා"));
+        paintAgent();
+      });
+  };
+  $("agCloseAll").onclick = () => {
+    const acc = state.agent;
+    if (!acc.positions.length) { toast(agT("no open positions", "විවෘත ස්ථාන නැත")); return; }
+    openOk(agT("Close all agent positions?", "Agent ස්ථාන සියල්ල වසන්නද?"),
+      agT("Market-close every open agent position at the current price.", "වත්මන් මිලෙන් හැම Agent ස්ථානයක්ම market-close කරනු ඇත."),
+      () => { acc.positions.slice().forEach((p) => agClose(p, agMarkPrice(p), "MANUAL")); agSave(); paintAgent(); });
+  };
+  $("agClearLog").onclick = () => { state.agentJournal = []; agSave(); paintAgentJournal(); };
+  $("agExport").onclick = () => {
+    try {
+      const blob = new Blob([JSON.stringify({ exported: new Date().toISOString(), config: state.agentCfg, account: state.agent, journal: state.agentJournal }, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "cryptoai-agent.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      toast("export ok", "ok");
+    } catch (e) { toast("export failed", "bad"); }
+  };
+  $("agBacktest").onclick = async () => {
+    const out = $("agBtOut");
+    out.style.display = "block";
+    out.innerHTML = '<span class="spinner"></span> ' + agT("Backtesting…", "පසුපෙල පරීක්ෂා කරනවා…");
+    try {
+      const candles = await fetchKlinesSmart(state.sym, state.agentCfg.tf, 300);
+      if (!candles || candles.length < 80) { out.textContent = agT("Not enough candles for backtest.", "Backtest එකට ප්‍රමාණවත් ඉටිම නැත."); return; }
+      const res = TA.backtest(candles, { tpMult: state.agentCfg.tpAtr, slMult: state.agentCfg.slAtr, feePct: (state.agentCfg.feeBps || 10) / 100, allowShort: false, minScore: 20 });
+      out.innerHTML =
+        '<div class="grid4">' + [
+          [agT("Trades", "වෙළඳාම්"), res.trades, ""],
+          [agT("Win rate", "දිනුම් %"), res.winRate + "%", res.winRate >= 50 ? "up" : "dn"],
+          [agT("PnL", "ලාභය"), (res.pnlPct >= 0 ? "+" : "") + res.pnlPct + "%", res.pnlPct >= 0 ? "up" : "dn"],
+          [agT("Max DD", "උපරිම කඩාවැටීම"), res.maxDD + "%", "dn"],
+        ].map(([k, v, c]) => '<div class="metric"><div class="k">' + esc(k) + '</div><div class="v ' + c + '">' + esc(String(v)) + "</div></div>").join("") +
+        "</div>" +
+        '<div class="small dim mt">' + esc(state.sym) + " · " + esc(state.agentCfg.tf) + " · " + agT("buy & hold: ", "buy & hold: ") +
+        (res.buyHoldPct >= 0 ? "+" : "") + res.buyHoldPct + "%</div>";
+      agJournalAdd("INFO", "Backtest " + state.sym + " " + state.agentCfg.tf + " · " + res.trades + " trades · win " + res.winRate + "% · PnL " + (res.pnlPct >= 0 ? "+" : "") + res.pnlPct + "%");
+    } catch (e) {
+      out.textContent = "backtest failed: " + (e && e.message ? e.message : e);
+    }
+  };
+
+  // restore running state if the page reloaded mid-session
+  $("agStart").textContent = state.agentOn ? agT("● Running…", "● ක්‍රියාත්මයි…") : agT("▶ Start agent", "▶ Agent ආරම්භ කරන්න");
+  paintAgent();
+
+  if (state.agentTimer) clearInterval(state.agentTimer);
+  state.agentTimer = setInterval(agentCycle, 5000);
+}
+
 function init() {
   TA = (typeof window !== "undefined" && window.TA) || null;
   load();

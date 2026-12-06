@@ -2,7 +2,7 @@
 // Strategy: network-first for HTML/navigation (fresh market logic on every visit),
 // stale-while-revalidate for same-origin static assets. Exchange/AI APIs always
 // go to the network (never cached).
-const VERSION = 'cryptoai-shell-v1';
+const VERSION = 'cryptoai-shell-v2';
 const SHELL = [
   '/',
   '/manifest.webmanifest',
