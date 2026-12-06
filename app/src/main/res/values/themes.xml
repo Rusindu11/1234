@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark, app-matched theme. Platform theme = no appcompat dependency. -->
+    <style name="Theme.CryptoAI" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#ff0a0e17</item>
+        <item name="android:statusBarColor">#ff0a0e17</item>
+        <item name="android:navigationBarColor">#ff0a0e17</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:colorAccent">#fff0b90b</item>
+    </style>
+</resources>
