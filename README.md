@@ -18,10 +18,14 @@ bridge that the page expects (`window.AndroidBridge`) implemented in Kotlin.
 
 ## Getting the APK
 
-Every push to branch `arena/b1d85793-1234` triggers the **Build APK** workflow. The resulting
-`CryptoAI-PRO-debug.apk` is attached as the workflow run's artifact (Actions tab) or was
-attached to the PR/release this repo tracks. Debug builds are signed with the standard
-Android debug key — install by enabling "Install unknown apps" for your file manager/browser.
+Every push to branch `arena/b1d85793-1234` triggers the **Build APK** workflow, which builds
+`app-debug.apk` and publishes it as the rolling [`app-debug` release](../../releases/tag/app-debug):
+
+**Download:** https://github.com/Rusindu11/1234/releases/download/app-debug/app-debug.apk
+
+Debug builds are signed with the standard Android debug key — install by enabling
+"Install unknown apps" for your file manager/browser. The latest build's SHA-256 is shown in the
+workflow's Verify APK step log.
 
 ## Build locally
 
