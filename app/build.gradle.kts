@@ -24,10 +24,6 @@ android {
         }
         release {
             isMinifyEnabled = false
-            ndk {
-                // Strip symbols from release builds; debug builds keep everything.
-                debugSymbolLevel = "NONE"
-            }
         }
     }
 
@@ -44,6 +40,12 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
             excludes += "META-INF/*.kotlin_module"
         }
+    }
+
+    // AGP 8 disables BuildConfig generation by default; the bridge reports
+    // version info from it, so switch it back on.
+    buildFeatures {
+        buildConfig = true
     }
 }
 

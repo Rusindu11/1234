@@ -31,7 +31,21 @@ jobs:
         run: node .github/check-assets.js app/src/main/assets/index.html
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug --stacktrace
+        run: |
+          set +e
+          gradle :app:assembleDebug --stacktrace > build.log 2>&1
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            echo "gradle failed with exit code $rc"
+            # Surface the useful lines as workflow annotations (readable via the API).
+            grep -E '(^e: |FAILURE|What went wrong|error:|Exception|Caused by)' build.log | head -25 | while IFS= read -r line; do
+              esc=$(printf '%s' "$line" | sed 's/%/%25/g; s/\r/%0D/g; s/\n/%0A/g')
+              echo "::error file=build.log::$esc"
+            done
+            tail -n 15 build.log
+            exit $rc
+          fi
+          tail -n 5 build.log
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
