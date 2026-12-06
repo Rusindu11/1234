@@ -44,5 +44,10 @@ Any static file server works. Service worker requires HTTPS or localhost.
 
 ## Deploy
 
-Hosted on Vercel as a static project with `rootDirectory = web`. Every push to the connected
-branch redeploys automatically.
+The Vercel project `cryptoai-pro-web` (project ID `prj_P0hFRweDU8p00l75zGkVFlOLu61A`) is already
+created and configured with **Root Directory = `web`**, framework = Other (static). To connect:
+
+1. Vercel Dashboard → Settings → **Login Connections → GitHub → Connect**
+   (the repo deploy currently fails with "GitHub API rate limit exceeded" / missing login connection)
+2. Then either push to the connected branch, or **Add New → Project → Import `Rusindu11/1234`**
+   with **Root Directory: `web`** and **Framework Preset: Other** — that's all it needs.
