@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Lint (compile + syntax)
+        run: |
+          python -m compileall -q src tests scripts
+          node --check src/futures_ai/console/static/app.js || true
+      - name: Tests
+        run: python -m pytest -q
+        env:
+          FAI_MODE: paper
+      - name: Go-live gate must block an unconfigured deployment
+        run: |
+          if PYTHONPATH=src python -m futures_ai.cli gate; then
+            echo "ERROR: gate passed without credentials - refusing"; exit 1
+          else
+            echo "OK: gate correctly blocked"
+          fi
+      - name: Console reaches production build sanity
+        run: python -c "import pathlib,sys; p=pathlib.Path('src/futures_ai/console/index.html'); sys.exit(0 if 'Futures AI Desk' in p.read_text() else 1)"

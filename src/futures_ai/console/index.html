@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en" data-lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#070d17" />
+<title>Futures AI Desk</title>
+<link rel="stylesheet" href="/static/app.css" />
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+</head>
+<body>
+<div id="login" class="login hidden">
+  <div class="login-card">
+    <div class="brand"><span class="dot"></span> Futures AI Desk</div>
+    <p class="muted" data-i18n="login.sub">Operator sign-in · two-factor required</p>
+    <label data-i18n="login.user">Username</label>
+    <input id="username" autocomplete="username" value="operator" />
+    <label data-i18n="login.pass">Password</label>
+    <input id="password" type="password" autocomplete="current-password" />
+    <div id="step2fa" class="hidden">
+      <label data-i18n="login.code">6-digit authenticator code</label>
+      <input id="totp" inputmode="numeric" maxlength="6" placeholder="000000" />
+    </div>
+    <button id="loginBtn" class="btn primary" data-i18n="login.submit">Sign in</button>
+    <p id="loginErr" class="err"></p>
+  </div>
+</div>
+
+<div id="app" class="app hidden">
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span> Futures AI Desk</div>
+    <div class="chips">
+      <span class="chip" id="chipMode">—</span>
+      <span class="chip" id="chipArmed">—</span>
+      <span class="chip" id="chipFeed">—</span>
+      <span class="chip" id="chipEquity">—</span>
+      <span class="chip" id="chipDd">—</span>
+      <span class="chip" id="chipKill">—</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="tabs">
+      <button class="tab active" data-view="desk" data-i18n="tab.desk">Desk</button>
+      <button class="tab" data-view="positions" data-i18n="tab.positions">Positions</button>
+      <button class="tab" data-view="audit" data-i18n="tab.audit">Audit</button>
+      <button class="tab" data-view="gate" data-i18n="tab.gate">Go-Live Gate</button>
+      <button class="tab" data-view="backtest" data-i18n="tab.backtest">Backtest</button>
+    </div>
+    <select id="lang" class="lang" aria-label="language">
+      <option value="en">EN</option>
+      <option value="si">සිං</option>
+    </select>
+  </header>
+
+  <main>
+    <!-- DESK -->
+    <section class="view" id="view-desk">
+      <div class="grid">
+        <div class="card span2">
+          <div class="card-h">
+            <h2 data-i18n="desk.agents">Seven agents</h2>
+            <span class="muted" id="regimeBadge">—</span>
+          </div>
+          <div class="agents" id="agents"></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2 data-i18n="desk.consensus">Consensus</h2></div>
+          <div id="consensus" class="consensus"></div>
+        </div>
+        <div class="card span2">
+          <div class="card-h">
+            <h2 data-i18n="desk.market">Market</h2>
+            <span class="muted" id="marketSym">—</span>
+          </div>
+          <canvas id="chart" height="220"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2 data-i18n="desk.risk">Risk</h2></div>
+          <div class="kv" id="riskBox"></div>
+        </div>
+        <div class="card span2">
+          <div class="card-h">
+            <h2 data-i18n="desk.pipeline">Decision pipeline</h2>
+            <span class="muted" data-i18n="desk.pipelineSub">features → agents → meta → risk → execution</span>
+          </div>
+          <ul class="pipeline" id="pipeline"></ul>
+        </div>
+        <div class="card">
+          <div class="card-h">
+            <h2 data-i18n="appr.title">Approval queue</h2>
+            <span class="chip" id="apprCount">0</span>
+          </div>
+          <div id="approvals" class="approvals"></div>
+          <p class="muted small" data-i18n="appr.note">Live entries wait for your approval within 60 seconds; expired intents are discarded and audited.</p>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2 data-i18n="desk.controls">Controls</h2></div>
+          <div class="controls">
+            <button class="btn" id="btnArm" data-i18n="ctl.arm">Arm live</button>
+            <button class="btn" id="btnPanic" data-i18n="ctl.panic">Panic: flatten all</button>
+          </div>
+          <p class="muted small" data-i18n="ctl.note">Destructive actions require typing the confirmation word and a fresh 2FA code.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- POSITIONS -->
+    <section class="view hidden" id="view-positions">
+      <div class="card">
+        <div class="card-h"><h2 data-i18n="pos.open">Open positions</h2></div>
+        <table id="posTable"><thead><tr>
+          <th data-i18n="pos.symbol">Symbol</th><th data-i18n="pos.side">Side</th><th>Qty</th>
+          <th data-i18n="pos.entry">Entry</th><th data-i18n="pos.stop">Stop</th><th data-i18n="pos.tp">TP</th>
+          <th data-i18n="pos.lev">Lev</th><th data-i18n="pos.pnl">Unrealized</th><th></th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+      <div class="card">
+        <div class="card-h"><h2 data-i18n="pos.prices">Prices &amp; exposure</h2></div>
+        <table id="priceTable"><thead><tr>
+          <th data-i18n="pos.symbol">Symbol</th><th data-i18n="pos.price">Price</th>
+          <th data-i18n="pos.spread">Spread (bps)</th><th data-i18n="pos.funding">Funding</th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+    </section>
+
+    <!-- AUDIT -->
+    <section class="view hidden" id="view-audit">
+      <div class="card">
+        <div class="card-h">
+          <h2 data-i18n="audit.title">Audit chain</h2>
+          <span class="chip" id="chainBadge">—</span>
+        </div>
+        <p class="muted small" data-i18n="audit.note">Each record is hash-chained to the previous one; verifying the chain detects edits, deletions or reordering.</p>
+        <div class="audit-list" id="auditList"></div>
+      </div>
+    </section>
+
+    <!-- GATE -->
+    <section class="view hidden" id="view-gate">
+      <div class="card">
+        <div class="card-h">
+          <h2 data-i18n="gate.title">Go-live gate · 16 checks</h2>
+          <span class="chip" id="gateBadge">—</span>
+        </div>
+        <div class="gate-list" id="gateList"></div>
+      </div>
+    </section>
+
+    <!-- BACKTEST -->
+    <section class="view hidden" id="view-backtest">
+      <div class="card">
+        <div class="card-h"><h2 data-i18n="bt.title">Backtest</h2></div>
+        <div class="row">
+          <label>Symbols <input id="btSymbols" value="BTCUSDT" /></label>
+          <label data-i18n="bt.bars">Bars <input id="btBars" type="number" value="1500" min="200" max="8000" /></label>
+          <label data-i18n="bt.fee">Fee bps <input id="btFee" type="number" value="4.5" step="0.5" /></label>
+          <button class="btn primary" id="btnRunBt" data-i18n="bt.run">Run</button>
+        </div>
+        <p class="muted small" data-i18n="bt.note">Synthetic data by default. Results validate the plumbing, not profitability — use real candles via scripts/backtest.py for that.</p>
+        <div class="metrics" id="btMetrics"></div>
+        <canvas id="btChart" height="200"></canvas>
+      </div>
+    </section>
+  </main>
+  <footer class="foot">
+    <span data-i18n="foot.note">Low-latency · Audit-first · Deterministic logic</span>
+    <span id="clock" class="muted"></span>
+  </footer>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="/static/i18n.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

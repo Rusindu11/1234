@@ -1,15 +1,47 @@
-# Gradle files
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---------------------------------------------------------------------------
+# Secrets / local config  (never commit)
+# ---------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+local.properties
+google-services.json
+
+# ---------------------------------------------------------------------------
+# Runtime artefacts (models, audit logs, db, exports)
+# ---------------------------------------------------------------------------
+runtime/
+runtime-demo/
+*.joblib
+audit-*.jsonl
+*.sqlite3
+*.db
+backtest_*.json
+bt_*.json
+
+# ---------------------------------------------------------------------------
+# Gradle / Android (legacy skeleton kept from the original repo)
+# ---------------------------------------------------------------------------
 .gradle/
 build/
 .kotlin/
-
-# Local configuration file (sdk path, etc)
-local.properties
-
-# Log/OS Files
-*.log
-
-# Android Studio generated files and folders
 captures/
 .externalNativeBuild/
 .cxx/
@@ -17,19 +49,10 @@ captures/
 *.apk
 output-metadata.json
 
-# IntelliJ
-*.iml
+# ---------------------------------------------------------------------------
+# IDE / OS
+# ---------------------------------------------------------------------------
 .idea/
-misc.xml
-deploymentTargetDropDown.xml
-render.experimental.xml
-
-# Keystore files
-*.jks
-*.keystore
-
-# Google Services (e.g. APIs or Firebase)
-google-services.json
-
-# Android Profiling
-*.hprof
+*.iml
+.DS_Store
+node_modules/
