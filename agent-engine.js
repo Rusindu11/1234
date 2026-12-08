@@ -165,15 +165,16 @@
     const externalCoverage = context.externalResearch && context.MarketResearch
       ? context.MarketResearch.researchCoverage(context.externalResearch)
       : { ok: false, missing: ['news', 'macro', 'onchain', 'fundamentals'], eventBlocked: false };
-    const externalVeto = context.requireExternalResearch === true && !externalCoverage.ok;
-    const veto = volatilityVeto || researchVeto || breadthVeto || externalVeto;
+    const externalVeto = context.requireExternalResearch === true && !externalCoverage.ok && !externalCoverage.eventBlocked;
+    const macroEventVeto = externalCoverage.eventBlocked === true;
+    const veto = volatilityVeto || researchVeto || breadthVeto || externalVeto || macroEventVeto;
     const bias = !veto && Math.abs(weightedScore) >= threshold && confidence >= 42 && sideVotes >= 2 ? Math.sign(weightedScore) : 0;
     const reasons = [];
     if (volatilityVeto) reasons.push(`Risk gate: volatility ${atrPct.toFixed(2)}% · sudden move ${lastChangePct.toFixed(2)}%`);
     if (researchVeto) reasons.push('Research gate: fresh order-book and trade-flow data required');
     if (breadthVeto) reasons.push('Research gate: fresh market breadth unavailable');
     if (externalVeto && externalCoverage.missing.length) reasons.push(`Research gate: fresh ${externalCoverage.missing.join(', ')} feed data required`);
-    if (externalVeto && externalCoverage.eventBlocked) reasons.push('Macro event gate: high-impact event within one hour');
+    if (macroEventVeto) reasons.push('Macro event gate: high-impact event within one hour');
     if (bias) reasons.push(`${sideVotes}/${activeVotes.length} active agents agree · ${regime} market`);
     if (!bias && !veto) reasons.push(`Consensus ${weightedScore >= 0 ? '+' : ''}${weightedScore.toFixed(2)} / ${confidence}% confidence — wait`);
     return {

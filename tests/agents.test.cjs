@@ -58,12 +58,15 @@ test('AI research gate abstains unless fresh order-book and taker-flow evidence 
   assert.match(result.reasons.join(' '), /order-book and trade-flow/);
 });
 
-test('AI auto profile abstains when any external research feed is missing or a macro event is near', () => {
+test('Arena profile allows missing optional research feeds but preserves the high-impact macro veto', () => {
   const feeds = { news: { ok: true, score: 0.3, count: 2 }, macro: { ok: true, score: -0.25, blocked: false, highImpact: 1, nearest: { title: 'Rate decision' } }, onchain: { ok: true, score: 0.1, changePct: 0.8 }, fundamentals: { ok: true, score: 0.2, rank: 20, volume24h: 400, marketCap: 1000 } };
-  const base = { symbol: 'BTCUSDT', externalResearch: feeds, MarketResearch: require('../research-engine.js'), requireExternalResearch: true };
+  const base = { symbol: 'BTCUSDT', externalResearch: feeds, MarketResearch: require('../research-engine.js'), requireExternalResearch: false };
   const missing = Agents.analyze(candles(), { ...base, externalResearch: { ...feeds, news: { ok: false } } });
-  assert.equal(missing.veto, true);
-  assert.match(missing.reasons.join(' '), /fresh news feed data required/);
+  assert.equal(missing.veto, false);
+  assert.ok(missing.research.external.missing.includes('news'));
+  const strictMissing = Agents.analyze(candles(), { ...base, requireExternalResearch: true, externalResearch: { ...feeds, news: { ok: false } } });
+  assert.equal(strictMissing.veto, true);
+  assert.match(strictMissing.reasons.join(' '), /fresh news feed data required/);
   const event = Agents.analyze(candles(), { ...base, externalResearch: { ...feeds, macro: { ok: true, score: -0.55, blocked: true, highImpact: 1, nearest: { title: 'Rate decision' } } } });
   assert.equal(event.veto, true);
   assert.match(event.reasons.join(' '), /high-impact event within one hour/);

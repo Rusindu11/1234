@@ -32,10 +32,12 @@ test('signed trading endpoints are explicitly restricted to spot balance/order o
 test('Arena AI provider uses documented OpenAI-compatible model, endpoint and Android host allowlist', () => {
   assert.match(app, /<option value="arena">Arena AI<\/option>/);
   assert.match(app, /arena: "coding-router-preview"/);
-  assert.match(app, /url = openAIChatEndpoint\(state\.settings\.aiBase \|\| "https:\/\/api\.arena\.ai\/v1"\)/);
+  assert.match(app, /url = arenaChatEndpoint\(state\.settings\.aiBase \|\| "https:\/\/api\.arena\.ai\/v1"\)/);
+  assert.match(app, /httpPost\(arenaChatEndpoint\(state\.settings\.aiBase \|\| "https:\/\/api\.arena\.ai\/v1"\)/);
   assert.match(app, /headers = \{ Authorization: "Bearer " \+ state\.settings\.aiKey \}/);
   assert.match(app, /openAIChatEndpoint\(state\.settings\.aiBase \|\| "https:\/\/api\.openai\.com\/v1\/chat\/completions"\)/);
-  assert.match(app, /AI here only explains signals; it does not place or direct trades/);
+  assert.match(app, /Arena evaluates agent-qualified setups and returns BUY\/SELL\/HOLD/);
+  assert.match(app, /AI never sends live orders: each live order remains a separate action you must review and confirm/);
   assert.match(bridge, /h\.equals\("api\.arena\.ai"\)/);
   const start = app.indexOf('function openAIChatEndpoint(');
   const end = app.indexOf('async function aiExplain()', start);
@@ -43,6 +45,26 @@ test('Arena AI provider uses documented OpenAI-compatible model, endpoint and An
   assert.equal(endpoint('https://api.arena.ai/v1'), 'https://api.arena.ai/v1/chat/completions');
   assert.equal(endpoint('https://api.arena.ai/v1/chat/completions/'), 'https://api.arena.ai/v1/chat/completions');
   assert.equal(endpoint('https://api.openai.com/v1/chat/completions'), 'https://api.openai.com/v1/chat/completions');
+  const arenaEndpointStart = app.indexOf('function arenaChatEndpoint(');
+  const arenaEndpointEnd = app.indexOf('function parseArenaTradeDecision(', arenaEndpointStart);
+  const arenaEndpoint = new Function('openAIChatEndpoint', app.slice(arenaEndpointStart, arenaEndpointEnd) + '; return arenaChatEndpoint;')(endpoint);
+  assert.equal(arenaEndpoint('https://api.arena.ai/v1'), 'https://api.arena.ai/v1/chat/completions');
+  assert.throws(() => arenaEndpoint('https://attacker.example/v1'));
+  const parserStart = app.indexOf('function parseArenaTradeDecision(');
+  const parserEnd = app.indexOf('async function requestArenaPaperDecision(', parserStart);
+  const parse = new Function(app.slice(parserStart, parserEnd) + '; return parseArenaTradeDecision;')();
+  assert.deepEqual(parse('{"action":"BUY","confidence":82,"reason":"trend agrees"}'), { action: 'BUY', confidence: 82, reason: 'trend agrees' });
+  assert.deepEqual(parse('```json\\n{"action":"HOLD","confidence":98}\\n```'), { action: 'HOLD', confidence: 98, reason: '' });
+  assert.equal(parse('{"action":"BUY","confidence":150}'), null);
+  assert.equal(parse('not json'), null);
+  const botEval = app.slice(app.indexOf('async function botEvalSymbol('), app.indexOf('function onPrice(', app.indexOf('async function botEvalSymbol(')));
+  assert.doesNotMatch(botEval, /livePlaceOrder/);
+  assert.match(botEval, /requestArenaPaperDecision\(/);
+  assert.match(botEval, /arenaExitOnly/);
+  assert.match(botEval, /state\.settings\.liveMode !== "paper"/);
+  assert.doesNotMatch(app, /function botOnTick\(/);
+  const botStart = app.slice(app.indexOf('function botStart()'), app.indexOf('function botStop()'));
+  assert.match(botStart, /aiProvider === "arena" && !state\.settings\.aiKey/);
 });
 
 test('live spot orders fail closed when exchange filters are unavailable and enforce precision/notional rules', () => {
@@ -134,13 +156,14 @@ test('bot defaults to scanning every app-supported USDT pair without manual sele
   assert.match(app, /if \(!b\.running \|\| b\.tickBusy\) return/);
 });
 
-test('AI-managed paper entries gate on four external research feeds and macro calendar safety', () => {
+test('AI-managed paper entries treat optional feeds as evidence and retain macro event safety', () => {
   assert.match(app, /min-api\.cryptocompare\.com\/data\/v2\/news/);
   assert.match(app, /api\.llama\.fi\/v2\/historicalChainTvl/);
   assert.match(app, /api\.coingecko\.com\/api\/v3\/coins\/markets/);
   assert.match(app, /setMacroUrl/);
   assert.match(app, /DEFAULT_MACRO_CALENDAR_URL = "https:\/\/biquote\.io\/api\/calendar\/upcoming\?importance=high"/);
-  assert.match(app, /requireExternalResearch: cfg\.autoConfig === true/);
+  assert.match(app, /requireExternalResearch: false/);
+  assert.match(fs.readFileSync('agent-engine.js', 'utf8'), /const macroEventVeto = externalCoverage\.eventBlocked === true/);
   assert.match(app, /configure a fresh macro calendar feed/);
   assert.match(fs.readFileSync('agent-engine.js', 'utf8'), /high-impact event within one hour/);
   assert.match(app, /externalResearchCache/);
