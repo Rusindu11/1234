@@ -43,6 +43,8 @@ test('market data is live-only: no synthetic fallback, retries while offline, an
   assert.match(timers, /state\.dataMode = "off"; state\.dataSource = "—"; state\.tickers = \{\}/);
   assert.match(app, /Live exchange unavailable — prices are hidden, not simulated/);
   assert.match(app, /function liveTickerFor\(sym, maxAgeMs = 15000\)/);
+  assert.match(app, /failures\.push\(EX\[id\]\.label \+ ": " \+ String\(e/);
+  assert.match(app, /note\.textContent = t\("offline.note"\) \+ \(state\.dataError/);
   assert.match(app, /now\(\) - Number\(tk\.ts \|\| 0\) > 15000/);
 });
 

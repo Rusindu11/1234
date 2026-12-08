@@ -2112,6 +2112,7 @@ const state = {
   externalResearchCache: {}, // symbol -> timestamped news/macro/on-chain/fundamentals report
   dataMode: "loading",      // live | off; never substitute simulated market data
   dataSource: "—",
+  dataError: "",
   ci: null,                 // crosshair index
   chartInd: { ema: true, bb: false, vol: true, rsi: true },
   paper: null,
@@ -2510,20 +2511,22 @@ let signalTickerPollBusy = false, signalTickerPollAt = 0, liveRetryAt = 0, liveR
 
 async function fetchTickersSmart() {
   const order = [state.settings.exchange].concat(EX_IDS.filter((e) => e !== state.settings.exchange));
-  let lastErr = null;
+  const failures = [];
   for (const id of order) {
     try {
       const map = await EX[id].fetchTickers(WATCHLIST);
       const validMap = Object.fromEntries(Object.entries(map || {}).filter(([, ticker]) => Number(ticker && ticker.last) > 0 && Number.isFinite(Number(ticker.last))));
       if (Object.keys(validMap).length) {
         state.tickers = validMap;
-        state.dataMode = "live"; state.dataSource = EX[id].label;
-        if (id !== state.settings.exchange) logLine("data: " + EX[id].label + " (fallback)", "warn");
+        state.dataMode = "live"; state.dataSource = EX[id].label; state.dataError = "";
+        if (id !== state.settings.exchange) logLine("data: " + EX[id].label + " (live fallback)", "warn");
         return true;
       }
-    } catch (e) { lastErr = e; }
+      failures.push(EX[id].label + ": empty/invalid quote response");
+    } catch (e) { failures.push(EX[id].label + ": " + String(e && e.message || e).slice(0, 100)); }
   }
-  console.warn("tickers failed", lastErr);
+  state.dataError = failures.join(" · ").slice(0, 240) || "No exchange returned a valid quote.";
+  console.warn("all live ticker feeds failed", state.dataError);
   return false;
 }
 
@@ -2684,7 +2687,7 @@ function startTimers() {
           state.dataMode = "live";
           setConn("live"); renderAll(); renderChart(); startStream();
           logLine("live market feed connected · " + state.dataSource, "ok");
-        }
+        } else setConn("off");
       } catch (_) { /* remain offline with prices hidden; retry later */ }
       finally { liveRetryBusy = false; }
     }
@@ -2729,7 +2732,9 @@ function setConn(mode) {
   const dot = $("connDot"), txt = $("connTxt");
   dot.className = "dot " + (mode === "live" ? "live" : mode === "loading" ? "" : "off");
   txt.textContent = mode === "live" ? (state.dataSource + " · " + t("conn.live")) : mode === "loading" ? t("conn.loading") : t("conn.off");
-  $("mNote").textContent = state.dataMode === "off" ? t("offline.note") : t("m.note");
+  const note = $("mNote");
+  if (state.dataMode === "off") note.textContent = t("offline.note") + (state.dataError ? " · " + state.dataError : "");
+  else note.textContent = t("m.note");
 }
 
 /* ============================================================================
@@ -4928,7 +4933,7 @@ function bindUI() {
   $("mReload").onclick = async () => {
     toast("…", "", 900);
     const ok = await fetchTickersSmart();
-    if (!ok) { state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; state.klines = []; toast(t("offline.note"), "bad", 3600); }
+    if (!ok) { state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; state.klines = []; toast(t("offline.note") + " · " + state.dataError, "bad", 6000); }
     else state.dataMode = "live";
     setConn(state.dataMode === "live" ? "live" : "off");
     startStream();
@@ -5138,7 +5143,7 @@ function bindUI() {
     closeStream();
     state.tickers = {}; state.dataMode = "loading"; state.dataSource = "—";
     const ok = await fetchTickersSmart();
-    if (!ok) { state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; state.klines = []; toast(t("offline.note"), "bad", 3600); }
+    if (!ok) { state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; state.klines = []; toast(t("offline.note") + " · " + state.dataError, "bad", 6000); }
     else state.dataMode = "live";
     state.klines = state.dataMode === "live" ? await fetchKlinesSmart(state.sym, state.tf, 300) : [];
     startStream(); setConn(state.dataMode === "live" ? "live" : "off"); renderAll(); renderChart();
