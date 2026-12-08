@@ -9,6 +9,9 @@ const androidSetup = fs.readFileSync('scripts/prepare-android.mjs', 'utf8');
 test('Android bridge stores exchange credentials with an Android Keystore AES-GCM key', () => {
   assert.match(bridge, /AndroidKeyStore/);
   assert.match(bridge, /AES\/GCM\/NoPadding/);
+  assert.match(bridge, /SecureTradingBridge\(BridgeActivity activity\)/);
+  assert.match(bridge, /jsonValueString\(object\.get\(key\)\)/);
+  assert.doesNotMatch(bridge, /JSONObject\.valueToString/);
   assert.match(androidSetup, /android:allowBackup="false"/);
 });
 

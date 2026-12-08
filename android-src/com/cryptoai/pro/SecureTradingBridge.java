@@ -1,6 +1,5 @@
 package com.cryptoai.pro;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -40,6 +39,7 @@ import javax.crypto.spec.SecretKeySpec;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
+import com.getcapacitor.BridgeActivity;
 
 /**
  * Minimal Android-only signing bridge. Exchange secrets are AES-GCM encrypted
@@ -57,11 +57,11 @@ public final class SecureTradingBridge {
     private static final int CONNECT_TIMEOUT_MS = 8000;
     private static final int READ_TIMEOUT_MS = 10000;
 
-    private final Activity activity;
+    private final BridgeActivity activity;
     private final Context appContext;
     private final SharedPreferences prefs;
 
-    SecureTradingBridge(Activity activity) {
+    SecureTradingBridge(BridgeActivity activity) {
         this.activity = activity;
         this.appContext = activity.getApplicationContext();
         this.prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -401,6 +401,13 @@ public final class SecureTradingBridge {
         }
     }
 
+    private String jsonValueString(Object value) throws Exception {
+        String wrapped = new JSONObject().put("value", value).toString();
+        int colon = wrapped.indexOf(':');
+        if (colon < 0 || wrapped.length() < colon + 2 || wrapped.charAt(wrapped.length() - 1) != '}') throw new IllegalArgumentException("Cannot encode JSON value");
+        return wrapped.substring(colon + 1, wrapped.length() - 1);
+    }
+
     private String canonicalJson(JSONObject object) throws Exception {
         List<String> keys = new ArrayList<>();
         Iterator<String> it = object.keys();
@@ -411,7 +418,7 @@ public final class SecureTradingBridge {
         for (String key : keys) {
             if (!first) out.append(',');
             first = false;
-            out.append(JSONObject.quote(key)).append(':').append(JSONObject.valueToString(object.get(key)));
+            out.append(JSONObject.quote(key)).append(':').append(jsonValueString(object.get(key)));
         }
         return out.append('}').toString();
     }

@@ -68,7 +68,7 @@ jobs:
           rc=${PIPESTATUS[0]}
           if [ "$rc" -ne 0 ]; then
             echo "Gradle build failed with exit code $rc"
-            grep -E '(^e: |^FAILURE:|What went wrong:|Execution failed|Could not resolve|Could not find|Caused by:| error:)' android-build.log | tail -35 | while IFS= read -r line; do
+            grep -E '(^e: |^FAILURE:|What went wrong:|Execution failed|Could not resolve|Could not find|Caused by:| error:|symbol:|location:)' android-build.log | tail -45 | while IFS= read -r line; do
               safe=${line//'%'/'%25'}
               safe=${safe//$'\r'/'%0D'}
               safe=${safe//$'\n'/'%0A'}
