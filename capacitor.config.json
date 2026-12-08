@@ -1,6 +1,6 @@
 {
-  "appId": "com.cryptoai.pro",
-  "appName": "CryptoAI PRO",
+  "appId": "com.cryptoai.pro.live",
+  "appName": "CryptoAI PRO Live",
   "webDir": "www",
   "backgroundColor": "#0a0e17",
   "android": {

@@ -108,12 +108,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: app-debug
-          name: CryptoAI PRO debug APK (build ${{ github.run_number }})
+          name: CryptoAI PRO Live debug APK (build ${{ github.run_number }})
           prerelease: true
           overwrite_files: true
           files: android/app/build/outputs/apk/debug/app-debug.apk
           body: |
-            Installable CryptoAI PRO Android debug APK from commit `${{ github.sha }}`.
+            Installable CryptoAI PRO Live Android debug APK from commit `${{ github.sha }}`.
 
             Download `app-debug.apk`, open it on Android, and allow installation from your browser/file manager if prompted.
             This is a debug-signed APK. Live order execution has not been verified on an exchange/device. The app's automated bot remains paper-only.

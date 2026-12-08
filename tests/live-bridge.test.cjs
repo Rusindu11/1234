@@ -7,6 +7,7 @@ const app = fs.readFileSync('index.html', 'utf8');
 const androidSetup = fs.readFileSync('scripts/prepare-android.mjs', 'utf8');
 const serviceWorker = fs.readFileSync('service-worker.js', 'utf8');
 const workflow = fs.readFileSync('.github/workflows/android-apk.yml', 'utf8');
+const capacitorConfig = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
 
 test('Android bridge stores exchange credentials with an Android Keystore AES-GCM key', () => {
   assert.match(bridge, /AndroidKeyStore/);
@@ -17,12 +18,21 @@ test('Android bridge stores exchange credentials with an Android Keystore AES-GC
   assert.match(androidSetup, /android:allowBackup="false"/);
 });
 
-test('APK updates clear cached web shells and use increasing Android version codes', () => {
+test('fresh live app uses a distinct Android package and clear startup identity', () => {
+  assert.equal(capacitorConfig.appId, 'com.cryptoai.pro.live');
+  assert.equal(capacitorConfig.appName, 'CryptoAI PRO Live');
+  assert.match(androidSetup, /appId\.replaceAll\('\.', '\/'\)/);
+  assert.match(androidSetup, /package \$\{appId\}/);
+  assert.match(androidSetup, /applicationId.*\$\{appId\}/);
+  assert.match(app, /CryptoAI PRO Live · com\.cryptoai\.pro\.live/);
+  assert.match(bridge, /android-secure-bridge-2\.0-live-app/);
+});
+
+test('APK startup invalidates cached web shells and uses increasing Android version codes', () => {
   assert.match(serviceWorker, /cryptoai-shell-v20/);
   assert.match(androidSetup, /ANDROID_VERSION_CODE/);
   assert.match(androidSetup, /versionCode \$\{requestedVersionCode\}/);
   assert.match(workflow, /ANDROID_VERSION_CODE: \$\{\{ github\.run_number \}\}/);
-  assert.match(bridge, /android-secure-bridge-1\.1-live-quotes/);
 });
 
 test('public market-data GETs tolerate Android WebView origins but remain HTTPS exchange-allowlisted', () => {

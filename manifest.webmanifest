@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "CryptoAI PRO — Trading Lab",
-  "short_name": "CryptoAI PRO",
+  "name": "CryptoAI PRO Live — Trading Lab",
+  "short_name": "CryptoAI PRO Live",
   "description": "Crypto market dashboard, technical signals, strategy backtests and risk-first paper trading.",
   "lang": "en",
   "start_url": "/",
