@@ -1,0 +1,10 @@
+{
+  "appId": "com.cryptoai.pro",
+  "appName": "CryptoAI PRO",
+  "webDir": "www",
+  "backgroundColor": "#0a0e17",
+  "android": {
+    "backgroundColor": "#0a0e17",
+    "allowMixedContent": false
+  }
+}

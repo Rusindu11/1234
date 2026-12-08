@@ -33,3 +33,9 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Web/Capacitor build output
+node_modules/
+www/
+android/
+.DS_Store

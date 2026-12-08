@@ -1,0 +1,24 @@
+{
+  "name": "cryptoai-pro-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Installable CryptoAI PRO paper-trading app and Android WebView shell",
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "build:web": "node scripts/build-web.mjs",
+    "cap:sync": "npm run build:web && cap sync android && node scripts/prepare-android.mjs",
+    "android:add": "npm run build:web && cap add android && node scripts/prepare-android.mjs",
+    "android:open": "cap open android",
+    "android:debug": "npm run cap:sync && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.6.11"
+  },
+  "overrides": {
+    "tar": "^8.1.3"
+  }
+}
