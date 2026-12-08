@@ -360,7 +360,7 @@ public final class SecureTradingBridge {
         String h = host == null ? "" : host.toLowerCase(Locale.US);
         boolean exchangeHost = h.equals("api.binance.com") || h.equals("testnet.binance.vision") || h.equals("api.bybit.com")
             || h.equals("api-testnet.bybit.com") || h.equals("www.okx.com");
-        boolean aiHost = h.equals("openrouter.ai") || h.equals("api.openai.com") || h.equals("api-inference.huggingface.co")
+        boolean aiHost = h.equals("openrouter.ai") || h.equals("api.openai.com") || h.equals("api.arena.ai") || h.equals("api-inference.huggingface.co")
             || h.equals("router.huggingface.co");
         return exchangeHost || (!marketDataRequest && aiHost);
     }

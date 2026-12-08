@@ -29,6 +29,22 @@ test('signed trading endpoints are explicitly restricted to spot balance/order o
   assert.match(bridge, /params\.remove\("quotePrice"\)/);
 });
 
+test('Arena AI provider uses documented OpenAI-compatible model, endpoint and Android host allowlist', () => {
+  assert.match(app, /<option value="arena">Arena AI<\/option>/);
+  assert.match(app, /arena: "coding-router-preview"/);
+  assert.match(app, /url = openAIChatEndpoint\(state\.settings\.aiBase \|\| "https:\/\/api\.arena\.ai\/v1"\)/);
+  assert.match(app, /headers = \{ Authorization: "Bearer " \+ state\.settings\.aiKey \}/);
+  assert.match(app, /openAIChatEndpoint\(state\.settings\.aiBase \|\| "https:\/\/api\.openai\.com\/v1\/chat\/completions"\)/);
+  assert.match(app, /AI here only explains signals; it does not place or direct trades/);
+  assert.match(bridge, /h\.equals\("api\.arena\.ai"\)/);
+  const start = app.indexOf('function openAIChatEndpoint(');
+  const end = app.indexOf('async function aiExplain()', start);
+  const endpoint = new Function(app.slice(start, end) + '; return openAIChatEndpoint;')();
+  assert.equal(endpoint('https://api.arena.ai/v1'), 'https://api.arena.ai/v1/chat/completions');
+  assert.equal(endpoint('https://api.arena.ai/v1/chat/completions/'), 'https://api.arena.ai/v1/chat/completions');
+  assert.equal(endpoint('https://api.openai.com/v1/chat/completions'), 'https://api.openai.com/v1/chat/completions');
+});
+
 test('live spot orders fail closed when exchange filters are unavailable and enforce precision/notional rules', () => {
   assert.match(app, /const cacheKey = liveEx\(\) \+ ":" \+ \(keyTestnet \? "testnet" : "mainnet"\) \+ ":" \+ sym/);
   assert.match(app, /Cannot verify current .* spot trading rules .* live order blocked/);

@@ -614,13 +614,14 @@ nav .nb{position:absolute;top:4px;right:calc(50% - 22px);min-width:15px;height:1
         <label class="f"><span class="lb" data-i18n="set.aiProv">Provider</span>
           <select id="setAiProvider">
             <option value="off">Off (built-in rules)</option>
+            <option value="arena">Arena AI</option>
             <option value="openrouter">OpenRouter</option>
             <option value="huggingface">HuggingFace</option>
             <option value="custom">Custom (OpenAI compatible)</option>
           </select></label>
         <label class="f" id="aiKeyWrap"><span class="lb">API key</span><input id="setAiKey" autocomplete="off" spellcheck="false"></label>
-        <label class="f"><span class="lb" data-i18n="set.aiModel">Model</span><input id="setAiModel" placeholder="meta-llama/llama-3.3-70b-instruct:free"></label>
-        <label class="f" id="aiBaseWrap" style="display:none"><span class="lb">Base URL</span><input id="setAiBase" placeholder="https://api.openai.com/v1/chat/completions"></label>
+          <label class="f"><span class="lb" data-i18n="set.aiModel">Model</span><input id="setAiModel" placeholder="coding-router-preview"></label>
+          <label class="f" id="aiBaseWrap" style="display:none"><span class="lb">Base URL</span><input id="setAiBase" placeholder="https://api.arena.ai/v1"></label>
         <div class="hint" data-i18n="set.aiNote"></div>
       </div>
 
@@ -1894,6 +1895,8 @@ const STR = {
     "set.noKeys": "No keys saved",
     "set.aiTitle": "AI explanation (optional)", "set.aiProv": "Provider", "set.aiModel": "Model",
     "set.aiNote": "With a key, the AI turns the indicator report into plain language. Without one, the built-in rule-based explanation is used.",
+    "set.aiArenaNote": "Arena API: use your Arena API key, model coding-router-preview and Base URL https://api.arena.ai/v1. The app adds /chat/completions. This key is saved in this app's settings; do not use a shared browser preview/device. AI here only explains signals; it does not place or direct trades.",
+    "set.aiCustomNote": "For an OpenAI-compatible provider, enter its documented API key, model ID and Base URL. The app appends /chat/completions if needed. This key is saved in this app's settings.",
     "set.paper": "Paper account", "set.resetPaper": "Reset to 10,000 USDT", "set.wipe": "Erase all data",
     "set.about": "About", "set.version": "Version", "set.engine": "TA engine", "set.mode": "Runtime",
     "set.disclaimer": "Educational tool. Crypto trading is risky — you can lose money. Signals are not financial advice; never trade more than you can afford to lose.",
@@ -2033,6 +2036,8 @@ const STR = {
     "set.noKeys": "යතුරු සුරකා නැත",
     "set.aiTitle": "AI පැහැදිලි කිරීම (විකල්ප)", "set.aiProv": "සේවා සපයන්නා", "set.aiModel": "මාදිලිය",
     "set.aiNote": "යතුරක් තිබේ නම් AI එක දර්ශක වාර්තාව සරල භාෂාවට හරවයි. නැත්නම් ගොඩනඟා ඇති රීති මත පැහැදිලි කිරීම භාවිතා වේ.",
+    "set.aiArenaNote": "Arena API: ඔබේ Arena API key, model coding-router-preview සහ Base URL https://api.arena.ai/v1 භාවිතා කරන්න. App එක /chat/completions එක් කරයි. Key එක app settings තුළ සුරකියි; හවුල් browser preview/device එකක භාවිතා නොකරන්න. මෙය signals පැහැදිලි කරයි පමණයි; orders යවන්නේ හෝ trades පාලනය කරන්නේ නැහැ.",
+    "set.aiCustomNote": "OpenAI-compatible provider එකකට එහි නිල API key, model ID සහ Base URL යොදන්න. අවශ්‍ය නම් app එක /chat/completions එක් කරයි. Key එක app settings තුළ සුරකියි.",
     "set.paper": "පුහුණු ගිණුම", "set.resetPaper": "10,000 USDT ලෙස නැවත සකසන්න", "set.wipe": "සියලු දත්ත මකන්න",
     "set.about": "පිළිබඳව", "set.version": "අනුවාදය", "set.engine": "TA එන්ජිම", "set.mode": "ධාවන පරිසරය",
     "set.disclaimer": "අධ්‍යාපනික මෙවලමක් පමණි. Crypto වෙළඳාම අවදානම් සහිතයි — මුදල් අහිමි විය හැක. සංඥා ආයෝජන උපදෙස් නොවේ; ඔබට අහිමි කර ගැනීමට හැකි මුදලට වඩා කිසිසේත් වෙළඳාම් නොකරන්න.",
@@ -3286,6 +3291,10 @@ function localNarrative(rep) {
   return head + "\n" + why + plan + risk;
 }
 
+function openAIChatEndpoint(baseUrl) {
+  const base = String(baseUrl || "https://api.openai.com/v1/chat/completions").trim().replace(/\/+$/, "");
+  return /\/chat\/completions$/i.test(base) ? base : base + "/chat/completions";
+}
 async function aiExplain() {
   const out = $("aiOut");
   if (!lastReport) paintSignals();
@@ -3315,8 +3324,11 @@ async function aiExplain() {
     } else if (state.settings.aiProvider === "huggingface") {
       url = "https://router.huggingface.co/v1/chat/completions";
       headers = { Authorization: "Bearer " + state.settings.aiKey };
+    } else if (state.settings.aiProvider === "arena") {
+      url = openAIChatEndpoint(state.settings.aiBase || "https://api.arena.ai/v1");
+      headers = { Authorization: "Bearer " + state.settings.aiKey };
     } else {
-      url = state.settings.aiBase || "https://api.openai.com/v1/chat/completions";
+      url = openAIChatEndpoint(state.settings.aiBase || "https://api.openai.com/v1/chat/completions");
       headers = { Authorization: "Bearer " + state.settings.aiKey };
     }
     body = JSON.stringify({
@@ -4768,6 +4780,7 @@ function paintSymbolSheet(filter) {
  * SETTINGS
  * ========================================================================== */
 const AI_MODELS = {
+  arena: "coding-router-preview",
   openrouter: "meta-llama/llama-3.3-70b-instruct:free",
   huggingface: "meta-llama/Llama-3.3-70B-Instruct",
   custom: "gpt-4o-mini",
@@ -4788,9 +4801,12 @@ function paintSettings() {
   $("setAiProvider").value = s.aiProvider;
   $("setAiKey").value = s.aiKey || "";
   $("setAiModel").value = s.aiModel || "";
+  if (s.aiProvider === "arena" && !s.aiBase) s.aiBase = "https://api.arena.ai/v1";
   $("setAiBase").value = s.aiBase || "";
-  $("aiBaseWrap").style.display = s.aiProvider === "custom" ? "block" : "none";
+  $("aiBaseWrap").style.display = ["arena", "custom"].includes(s.aiProvider) ? "block" : "none";
   $("aiKeyWrap").style.display = s.aiProvider === "off" ? "none" : "block";
+  const aiNote = document.querySelector('[data-i18n="set.aiNote"]');
+  if (aiNote) aiNote.textContent = s.aiProvider === "arena" ? t("set.aiArenaNote") : s.aiProvider === "custom" ? t("set.aiCustomNote") : t("set.aiNote");
   $("setVersion").textContent = (B ? bc("version") : "web") || "web";
   $("setEngine").textContent = TA ? "ta.js v" + TA.version : "—";
   $("setRuntime").textContent = B ? "Android WebView" + (state.settings.testnet ? " · testnet" : "") : "Browser (paper only)";
@@ -5148,8 +5164,10 @@ function bindUI() {
   };
   $("setAiProvider").onchange = (e) => {
     state.settings.aiProvider = e.target.value;
-    if (!state.settings.aiModel || !state.settings.aiModel.trim()) state.settings.aiModel = AI_MODELS[e.target.value] || "";
-    if (e.target.value !== "custom" && AI_MODELS[e.target.value]) state.settings.aiModel = AI_MODELS[e.target.value];
+    if (e.target.value === "arena") {
+      state.settings.aiModel = AI_MODELS.arena;
+      state.settings.aiBase = "https://api.arena.ai/v1";
+    } else if (AI_MODELS[e.target.value]) state.settings.aiModel = AI_MODELS[e.target.value];
     save(); paintSettings();
   };
   $("setAiKey").onchange = (e) => { state.settings.aiKey = e.target.value.trim(); save(); };
