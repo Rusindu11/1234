@@ -29,6 +29,19 @@ test('signed trading endpoints are explicitly restricted to spot balance/order o
   assert.match(bridge, /params\.remove\("quotePrice"\)/);
 });
 
+test('demo market data automatically retries exchanges and manual refresh restarts the live stream', () => {
+  const timersStart = app.indexOf('function startTimers()');
+  const timersEnd = app.indexOf('/* --------------------------------------------------------------- connection */', timersStart);
+  const timers = app.slice(timersStart, timersEnd);
+  assert.match(timers, /state\.dataMode === "demo" && !liveRetryBusy/);
+  assert.match(timers, /await fetchTickersSmart\(\)/);
+  assert.match(timers, /setConn\("live"\); renderAll\(\); renderChart\(\); startStream\(\)/);
+  const reloadStart = app.indexOf('$("mReload").onclick');
+  const reloadEnd = app.indexOf('// chart', reloadStart);
+  assert.match(app.slice(reloadStart, reloadEnd), /startStream\(\)/);
+  assert.match(app, /app retries automatically; tap ↻ in Markets/);
+});
+
 test('exchange key entry is visible before keys are saved in the native app', () => {
   const settingsStart = app.indexOf('function paintSettings()');
   const settingsEnd = app.indexOf('function paintKeyStatus()', settingsStart);

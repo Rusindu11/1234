@@ -1826,7 +1826,7 @@ const STR = {
     "bot.dca": "Auto-DCA", "bot.vol": "Crash guard", "bot.dcaDrop": "DCA drop %", "bot.dcaMax": "DCA max buys", "bot.volDrop": "Crash drop %", "mp.warn": "Exit when estimated net P&L reaches the minimum profit. Protective SL and max-hold loss brake remain active; either can close a trade at a loss. Fees, slippage, gaps, and execution delay can change the final result.",
     "conn.live": "live", "conn.demo": "demo data", "conn.off": "offline", "conn.loading": "loading…",
     "sort.vol": "🔥 Top volume", "sort.gain": "📈 Gainers", "sort.loss": "📉 Losers", "sort.fav": "★ Watchlist",
-    "demo.note": "⚠ No exchange connection — showing simulated demo data. Signals & bot work, prices are not real.",
+    "demo.note": "⚠ No exchange connection — simulated prices, not real. The app retries automatically; tap ↻ in Markets to retry now.",
     "m.note": "Tap a market to open its chart. Paper trading uses live prices; live trading needs API keys.",
     "chart.hint": "Drag on the chart to inspect candles.",
     "chart.analyse": "📊 Analyse", "chart.alert": "🔔 Alert", "chart.trade": "💱 Trade",
@@ -1969,7 +1969,7 @@ const STR = {
     "bot.dca": "Auto-DCA", "bot.vol": "Crash guard", "bot.dcaDrop": "DCA පහළවීම %", "bot.dcaMax": "DCA ගැනීම් ගණන", "bot.volDrop": "Crash %", "mp.warn": "Net P&L අවම ලාභයට ළඟා වූ විට exit වේ. Protective SL සහ max-hold loss brake තවම සක්‍රියයි; ඒවා පාඩුවකටත් trade එක වසා දැමිය හැක. Fees, slippage, price gaps සහ execution delay නිසා අවසන් ප්‍රතිඵලය වෙනස් විය හැක.",
     "conn.live": "සජීවී", "conn.demo": "නියැදි දත්ත", "conn.off": "නොබැඳි", "conn.loading": "පූරණය…",
     "sort.vol": "🔥 වැඩිම පරිමාව", "sort.gain": "📈 ඉහළ ගිය", "sort.loss": "📉 පහළ ගිය", "sort.fav": "★ මගේ ලැයිස්තුව",
-    "demo.note": "⚠ හුවමාරු සම්බන්ධතාවක් නැත — නියැදි (demo) දත්ත පෙන්වයි. සංඥා සහ රොබෝ වැඩ කරයි, මිල සැබෑ නොවේ.",
+    "demo.note": "⚠ හුවමාරු සම්බන්ධතාවක් නැහැ — පෙන්වන්නේ simulated මිලයි, සැබෑ මිල නොවේ. App එක නැවත සම්බන්ධ වීමට උත්සාහ කරයි; දැන් උත්සාහ කිරීමට Markets හි ↻ ඔබන්න.",
     "m.note": "මිල සටහන බැලීමට යම් කොයින් එකක් ඔබන්න. Paper වෙළඳාම සජීවී මිල භාවිතා කරයි; සැබෑ වෙළඳාමට API යතුරු අවශ්‍යයි.",
     "chart.hint": "කැන්ඩල් බැලීමට ප්‍රස්තාරය මත ඇඟිල්ල අදින්න.",
     "chart.analyse": "📊 විශ්ලේෂණය", "chart.alert": "🔔 සටහන්", "chart.trade": "💱 වෙළඳාම",
@@ -2551,7 +2551,7 @@ function demoCandles(sym, tf, n) {
 
 /* ------------------------------------------------------------------ loading */
 let ws = null, wsTries = 0, wsTimer = null, pollTimer = null, tickTimer = null, signalPaintTimer = null;
-let signalTickerPollBusy = false, signalTickerPollAt = 0;
+let signalTickerPollBusy = false, signalTickerPollAt = 0, liveRetryAt = 0, liveRetryBusy = false;
 
 async function fetchTickersSmart() {
   const order = [state.settings.exchange].concat(EX_IDS.filter((e) => e !== state.settings.exchange));
@@ -2727,6 +2727,17 @@ function startTimers() {
   }, 1000);
   tickTimer = setInterval(async () => {
     if (document.hidden) return;
+    if (state.dataMode === "demo" && !liveRetryBusy && now() - liveRetryAt >= 30000) {
+      liveRetryAt = now(); liveRetryBusy = true;
+      try {
+        if (await fetchTickersSmart()) {
+          state.klines = await fetchKlinesSmart(state.sym, state.tf, 300);
+          setConn("live"); renderAll(); renderChart(); startStream();
+          logLine("live market feed restored · " + state.dataSource, "ok");
+        }
+      } catch (_) { /* stay in clearly labeled demo mode and retry later */ }
+      finally { liveRetryBusy = false; }
+    }
     // Keep the visible chart and signal candles in step with the selected live market.
     if (state.dataMode === "live" && (state.tab === "chart" || state.tab === "signals")) {
       const key = state.sym + "|" + state.tf;
@@ -4958,9 +4969,10 @@ function bindUI() {
   $("mReload").onclick = async () => {
     toast("…", "", 900);
     const ok = await fetchTickersSmart();
-    if (!ok) { demoInit(); state.dataMode = "demo"; state.dataSource = "demo"; startStream(); }
+    if (!ok) { demoInit(); state.dataMode = "demo"; state.dataSource = "demo"; }
     else state.dataMode = "live";
     setConn(state.dataMode === "live" ? "live" : "demo");
+    startStream();
     state.klines = await fetchKlinesSmart(state.sym, state.tf, 300);
     renderAll(); renderChart();
   };
