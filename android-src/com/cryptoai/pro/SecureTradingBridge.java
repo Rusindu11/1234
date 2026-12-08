@@ -77,7 +77,7 @@ public final class SecureTradingBridge {
     @JavascriptInterface public boolean setTradingActive(boolean ignored) { return false; }
     @JavascriptInterface public boolean updateTradeStatus(String ignored) { return false; }
     @JavascriptInterface public boolean requestBatteryExemption() { return false; }
-    @JavascriptInterface public String version() { return "android-secure-bridge-2.1-live-ws"; }
+    @JavascriptInterface public String version() { return "android-secure-bridge-2.2-rest-1s"; }
 
     @JavascriptInterface public void setKeepScreenOn(final boolean enabled) {
         activity.runOnUiThread(() -> {

@@ -1,4 +1,4 @@
-const CACHE = 'cryptoai-shell-v21';
+const CACHE = 'cryptoai-shell-v22';
 const SHELL = ['/', '/index.html', '/agent-engine.js', '/execution-engine.js', '/research-engine.js', '/manifest.webmanifest', '/assets/icon.svg', '/assets/icon-192.png', '/assets/icon-512.png'];
 
 self.addEventListener('install', (event) => {

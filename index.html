@@ -2535,13 +2535,28 @@ function checkBridgeReply(r, url) {
 
 /* ------------------------------------------------------------------ loading */
 let ws = null, wsTries = 0, wsTimer = null, pollTimer = null, tickTimer = null, signalPaintTimer = null;
-let signalTickerPollBusy = false, signalTickerPollAt = 0, liveRetryAt = 0, liveRetryBusy = false;
-let allExchangeRefreshAt = 0, allExchangeRefreshBusy = false;
+let liveRetryAt = 0, liveRetryBusy = false;
+let allExchangeRefreshAt = 0, allExchangeRefreshBusy = false, restQuoteTimer = null, tickersFetchPromise = null;
+const restBlockedUntil = Object.create(null);
 const allExchangeSockets = Object.create(null), allExchangeSocketTimers = Object.create(null), allExchangeSocketRetries = Object.create(null);
 
 async function fetchTickersSmart() {
+  if (tickersFetchPromise) return tickersFetchPromise;
+  const request = fetchTickersSmartUnshared();
+  tickersFetchPromise = request;
+  try { return await request; }
+  finally { if (tickersFetchPromise === request) tickersFetchPromise = null; }
+}
+async function fetchTickersSmartUnshared() {
+  allExchangeRefreshAt = now();
   const preferred = [state.settings.exchange, ...EX_IDS.filter((id) => id !== state.settings.exchange)];
-  const results = await Promise.allSettled(EX_IDS.map((id) => EX[id].fetchTickers(WATCHLIST)));
+  const startedAt = now();
+  const results = await Promise.allSettled(EX_IDS.map((id) => {
+    if (Number(restBlockedUntil[id] || 0) > startedAt) {
+      return Promise.reject(new Error("REST rate-limit backoff " + Math.ceil((restBlockedUntil[id] - startedAt) / 1000) + "s"));
+    }
+    return EX[id].fetchTickers(WATCHLIST);
+  }));
   const failures = [];
   let anyQuotes = false;
   results.forEach((result, index) => {
@@ -2551,13 +2566,18 @@ async function fetchTickersSmart() {
         .filter(([, ticker]) => Number(ticker && ticker.last) > 0 && Number.isFinite(Number(ticker.last)))
         .map(([sym, ticker]) => [sym, { ...ticker, source: id, ts: Number(ticker.ts) || now() }]));
       state.marketQuotes[id] = validMap;
+      delete restBlockedUntil[id];
       state.marketFeeds[id] = { ...(state.marketFeeds[id] || {}), ok: Object.keys(validMap).length > 0, count: Object.keys(validMap).length, at: now(), error: Object.keys(validMap).length ? "" : "empty/invalid quote response" };
       if (Object.keys(validMap).length) anyQuotes = true;
       else failures.push(EX[id].label + ": empty/invalid quote response");
     } else {
       const reason = String(result.reason && result.reason.message || result.reason || "request failed").slice(0, 100);
-      state.marketQuotes[id] = {};
-      state.marketFeeds[id] = { ok: false, count: 0, at: now(), error: reason };
+      const rateLimit = /HTTP (?:418|429)|too many requests|rate.?limit/i.test(reason);
+      if (rateLimit) restBlockedUntil[id] = now() + (/418/.test(reason) ? 60000 : 30000);
+      const retained = Object.fromEntries(Object.entries(state.marketQuotes[id] || {})
+        .filter(([, ticker]) => Number(ticker && ticker.last) > 0 && now() - Number(ticker.ts || 0) <= 20000));
+      state.marketQuotes[id] = retained;
+      state.marketFeeds[id] = { ...(state.marketFeeds[id] || {}), ok: Object.keys(retained).length > 0, count: Math.max(Object.keys(retained).length, Number((state.marketFeeds[id] || {}).count) || 0), error: reason };
       failures.push(EX[id].label + ": " + reason);
     }
   });
@@ -2569,6 +2589,7 @@ async function fetchTickersSmart() {
     }
   });
   state.tickers = merged;
+  if (!anyQuotes) anyQuotes = Object.values(merged).some((quote) => Number(quote && quote.last) > 0 && now() - Number(quote.ts || 0) <= 20000);
   if (anyQuotes) {
     state.dataMode = "live";
     state.dataError = failures.join(" · ").slice(0, 240);
@@ -2783,20 +2804,27 @@ function startPolling() {
 function startTimers() {
   if (tickTimer) clearInterval(tickTimer);
   if (signalPaintTimer) clearInterval(signalPaintTimer);
+  if (restQuoteTimer) clearInterval(restQuoteTimer);
+  restQuoteTimer = setInterval(async () => {
+    if (document.hidden || state.dataMode !== "live" || allExchangeRefreshBusy || tickersFetchPromise || now() - allExchangeRefreshAt < 950) return;
+    allExchangeRefreshAt = now();
+    allExchangeRefreshBusy = true;
+    try {
+      if (await fetchTickersSmart()) {
+        setConn("live");
+        paintTickerStrip(); paintChartHeader();
+        if (state.tab === "markets") paintMarkets();
+        else if (state.tab === "chart") renderChart();
+        else if (state.tab === "signals") paintSignals();
+        else if (state.tab === "trade") paintTrade();
+      } else {
+        state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; state.klines = []; state.klinesCache = {};
+        setConn("off"); startStream(); renderAll(); renderChart();
+      }
+    } finally { allExchangeRefreshBusy = false; }
+  }, 1000);
   signalPaintTimer = setInterval(async () => {
     if (document.hidden || !["signals", "trade"].includes(state.tab)) return;
-    if (state.dataMode === "live") {
-      const current = state.tickers[state.sym];
-      if (!signalTickerPollBusy && now() - signalTickerPollAt >= 5000 && (!current || now() - Number(current.ts || 0) >= 5000)) {
-        signalTickerPollBusy = true;
-        signalTickerPollAt = now();
-        try {
-          const ex = activeEx();
-          publishTicker(state.sym, await ex.fetchTicker(ex.nsym(state.sym)));
-        } catch (_) { /* retain the old quote; the signal view labels its age/source */ }
-        finally { signalTickerPollBusy = false; }
-      }
-    }
     if (state.tab === "signals") paintSignals();
     else updateOrderEst();
   }, 1000);
@@ -2813,18 +2841,6 @@ function startTimers() {
         } else setConn("off");
       } catch (_) { /* remain offline with prices hidden; retry later */ }
       finally { liveRetryBusy = false; }
-    }
-    if (state.dataMode === "live" && !allExchangeRefreshBusy && now() - allExchangeRefreshAt >= 15000) {
-      allExchangeRefreshAt = now(); allExchangeRefreshBusy = true;
-      try {
-        if (await fetchTickersSmart()) {
-          setConn("live"); renderAll();
-          if (state.tab === "chart") renderChart();
-        } else {
-          state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; state.klines = []; state.klinesCache = {};
-          setConn("off"); startStream(); renderAll(); renderChart();
-        }
-      } finally { allExchangeRefreshBusy = false; }
     }
     // Keep the visible chart and signal candles in step with the selected live market.
     if (state.dataMode === "live" && (state.tab === "chart" || state.tab === "signals")) {
@@ -5699,7 +5715,7 @@ Object.assign(STR.en, {
   "a.keys.dev": "on-device (bridge) — secret web/page එකට යන්නේ නෑ", "a.keys.no": "no keys saved", "a.keys.web": "browser — live trading N/A",
   "a.mode.live": "live exchange data", "a.mode.off": "offline · prices hidden",
   "a.store.dev": "Android secure bridge", "a.store.web": "browser localStorage only",
-  "mod.net": "📡 Network Management", "mod.net.d": "Exchange latency probes + request log — හැමදාම real.",
+  "mod.net": "📡 Network Management", "mod.net.d": "All-exchange REST quotes refresh every second; WebSocket streams provide live pushes. Rate-limit backoff is automatic.",
   "net.conn": "Connection", "net.ws": "Stream", "net.src": "Data source", "net.market": "Market feed", "net.reqs": "Requests",
   "net.ping": "⚡ Probe now", "net.host": "Exchange", "net.ms": "Latency", "net.last": "Last",
   "net.rlog": "Recent requests", "net.total": "total", "net.fail": "failed",
@@ -5743,7 +5759,7 @@ Object.assign(STR.si, {
   "a.keys.dev": "device එකේ (bridge) — secret web page එකට යන්නේ නෑ", "a.keys.no": "keys save වෙලා නෑ", "a.keys.web": "browser — live trading N/A",
   "a.mode.live": "live exchange data", "a.mode.off": "නොබැඳි · මිල සඟවා ඇත",
   "a.store.dev": "Android secure bridge", "a.store.web": "browser localStorage විතරයි",
-  "mod.net": "📡 ජාල කළමනාකරණය", "mod.net.d": "Exchange latency probes + request log — හැම එකක්ම real.",
+  "mod.net": "📡 ජාල කළමනාකරණය", "mod.net.d": "සියලු exchange REST quotes තත්පරයකට වරක් අලුත් වේ; WebSocket මඟින් live updates ලැබේ. Rate limit වුණොත් ස්වයංක්‍රීයව විරාම ගනී.",
   "net.conn": "සම්බන්ධතාව", "net.ws": "Stream", "net.src": "Data source", "net.market": "Market feed", "net.reqs": "Requests",
   "net.ping": "⚡ දැන්ම පරීක්ෂා", "net.host": "Exchange", "net.ms": "ප්‍රමාදය", "net.last": "අවසන්",
   "net.rlog": "මෑත requests", "net.total": "මුළු", "net.fail": "අසාර්ථක",
