@@ -29,6 +29,17 @@ test('signed trading endpoints are explicitly restricted to spot balance/order o
   assert.match(bridge, /params\.remove\("quotePrice"\)/);
 });
 
+test('exchange key entry is visible before keys are saved in the native app', () => {
+  const settingsStart = app.indexOf('function paintSettings()');
+  const settingsEnd = app.indexOf('function paintKeyStatus()', settingsStart);
+  const settings = app.slice(settingsStart, settingsEnd);
+  assert.match(settings, /liveKeysCard\.style\.display = supportedLiveExchange \? "block" : "none"/);
+  assert.match(settings, /keyEntryAvailable = hasBridge\(\) && bc\("liveTradingEnabled"\) === true && supportedLiveExchange/);
+  assert.doesNotMatch(settings, /liveKeysCard\.style\.display = canTradeLive\(\)/);
+  assert.ok(app.indexOf('id="liveKeysCard"') < app.indexOf('data-i18n="set.researchTitle"'));
+  assert.match(app, /Trade tab's Live option unlocks after saving/);
+});
+
 test('Arena AI provider uses documented OpenAI-compatible model, endpoint and Android host allowlist', () => {
   assert.match(app, /<option value="arena">Arena AI<\/option>/);
   assert.match(app, /arena: "coding-router-preview"/);

@@ -589,15 +589,9 @@ nav .nb{position:absolute;top:4px;right:calc(50% - 22px);min-width:15px;height:1
         <div class="hint" data-i18n="set.exNote"></div>
       </div>
 
-      <div class="card">
-        <h3 data-i18n="set.researchTitle">Extended research feeds</h3>
-        <label class="f"><span class="lb" data-i18n="set.macroUrl">Macro calendar JSON URL</span><input id="setMacroUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://your-provider.example/calendar.json"></label>
-        <div class="hint" data-i18n="set.researchNote">News, CoinGecko fundamentals, DeFiLlama TVL and a high-impact macro calendar are optional research inputs. Missing optional feeds do not block Arena paper entries; detected high-impact macro events still can. Sources may rate-limit or fail.</div>
-        <div class="hint mt" id="researchFeedStatus">Extended research status: waiting for fresh feeds.</div>
-      </div>
-
       <div class="card" id="liveKeysCard">
         <h3 data-i18n="set.keys">API keys (live trading)</h3>
+        <div class="hint" id="setKeysNote" data-i18n="set.keysNote">Save supported exchange keys here; the Trade tab's Live option unlocks after saving. Testnet first; keep withdrawals disabled.</div>
         <label class="f"><span class="lb">API key</span><input id="setKey" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" inputmode="text" placeholder="64-char key — Copy button එකෙන් paste"></label>
         <label class="f"><span class="lb">API secret</span><input id="setSecret" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="64-char secret — Copy button එකෙන් paste"></label>
         <div class="row">
@@ -607,6 +601,13 @@ nav .nb{position:absolute;top:4px;right:calc(50% - 22px);min-width:15px;height:1
         </div>
         <div class="hint mt" id="setKeyStatus"></div>
         <div class="hint mt" data-i18n="set.keyWarn"></div>
+      </div>
+
+      <div class="card">
+        <h3 data-i18n="set.researchTitle">Extended research feeds</h3>
+        <label class="f"><span class="lb" data-i18n="set.macroUrl">Macro calendar JSON URL</span><input id="setMacroUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://your-provider.example/calendar.json"></label>
+        <div class="hint" data-i18n="set.researchNote">News, CoinGecko fundamentals, DeFiLlama TVL and a high-impact macro calendar are optional research inputs. Missing optional feeds do not block Arena paper entries; detected high-impact macro events still can. Sources may rate-limit or fail.</div>
+        <div class="hint mt" id="researchFeedStatus">Extended research status: waiting for fresh feeds.</div>
       </div>
 
       <div class="card">
@@ -1887,7 +1888,7 @@ const STR = {
     "set.exNote": "Public price data needs no account. Signals, chart and paper trading work without any key.",
     "set.researchTitle": "Extended research feeds", "set.macroUrl": "Macro calendar JSON URL",
     "set.researchNote": "News, CoinGecko fundamentals, DeFiLlama chain TVL and a public high-impact macro calendar are wired by default. The default calendar is a third-party endpoint and may change or fail; override it with your own CORS-enabled JSON feed if needed. Missing/stale optional research feeds do not block Arena paper entries; available research still contributes, and a detected high-impact macro event still blocks. Provider limits and CORS may affect availability.",
-    "set.keys": "API keys (live trading)", "set.save": "Save", "set.test": "Test connection", "set.clear": "Delete keys",
+    "set.keys": "API keys (live trading)", "set.keysNote": "Save supported exchange keys here; the Trade tab's Live option unlocks after saving. Testnet first; keep withdrawals disabled.", "set.keysAndroidOnly": "API keys can only be saved in the installed Android app. Browser preview cannot place live orders.", "set.save": "Save", "set.test": "Test connection", "set.clear": "Delete keys",
     "set.keyWarn": "Use keys with trading enabled and withdrawal DISABLED. Keys are stored in this app's private storage and only used to sign requests on your device.",
     "set.keySaved": "Keys saved", "set.keyOk": "Connection OK", "set.keyFail": "Connection failed",
     "set.badKey": "API key එක සම්පූර්ණ නෑ — {n} අකුරු තියෙනවා, ඕන {want}. Binance එකේ Copy button එකෙන් full key එක copy කරලා paste කරන්න",
@@ -2031,7 +2032,7 @@ const STR = {
     "set.exNote": "පොදු මිල දත්ත සඳහා ගිණුමක් අවශ්‍ය නැත. සංඥා, ප්‍රස්තාරය සහ paper වෙළඳාම යතුරක් නැතුවම වැඩ කරයි.",
     "set.researchTitle": "පුළුල් පර්යේෂණ feed", "set.macroUrl": "Macro calendar JSON URL",
     "set.researchNote": "News, CoinGecko fundamentals, DeFiLlama chain TVL සහ public high-impact macro calendar එකක් default ලෙස සම්බන්ධයි. Calendar endpoint එක third-party බැවින් වෙනස්/අසාර්ථක විය හැක; අවශ්‍ය නම් ඔබේ CORS-enabled JSON feed URL එකක් දාන්න. Optional research feed නැති/stale වීම Arena paper entry නවත්වන්නේ නැහැ; තිබෙන data තීරණයට එක් වන අතර detect කළ high-impact macro event එකක් තවමත් block කරයි.",
-    "set.keys": "API යතුරු (සැබෑ වෙළඳාම)", "set.save": "සුරකින්න", "set.test": "සම්බන්ධතාව පරීක්ෂා කරන්න", "set.clear": "යතුරු මකන්න",
+    "set.keys": "API යතුරු (සැබෑ වෙළඳාම)", "set.keysNote": "Binance/Bybit API යතුරු මෙතැන සුරකින්න; සුරැකූ පසු Trade tab එකේ Live විකල්පය සක්‍රිය වේ. මුලින් Testnet භාවිතා කරන්න; withdrawals අක්‍රීය තබන්න.", "set.keysAndroidOnly": "API යතුරු සුරැකිය හැක්කේ ස්ථාපිත Android app එකෙන් පමණයි. Browser preview එකෙන් live order යැවිය නොහැක.", "set.save": "සුරකින්න", "set.test": "සම්බන්ධතාව පරීක්ෂා කරන්න", "set.clear": "යතුරු මකන්න",
     "set.keyWarn": "වෙළඳාමට අවසර දී ඇති, නමුත් withdrawal අක්‍රීය කර ඇති යතුරු පමණක් භාවිතා කරන්න. යතුරු මේ app එකේ පෞද්ගලික ගබඩාවේ තබා, ඉල්ලීම් අත්සන් කිරීමට පමණක් භාවිතා කරයි.",
     "set.keySaved": "යතුරු සුරැකුණි", "set.keyOk": "සම්බන්ධතාව සාර්ථකයි", "set.keyFail": "සම්බන්ධතාව අසාර්ථකයි",
     "set.badKey": "API key එක සම්පූර්ණ නෑ — {n} අකුරු තියෙනවා, ඕන {want}. Binance එකේ Copy button එකෙන් full key එක copy කරලා paste කරන්න",
@@ -4836,7 +4837,12 @@ const AI_MODELS = {
 function paintSettings() {
   const s = state.settings;
   const liveKeysCard = $("liveKeysCard");
-  if (liveKeysCard) liveKeysCard.style.display = canTradeLive() ? "block" : "none";
+  const supportedLiveExchange = ["binance", "bybit"].includes(s.exchange);
+  const keyEntryAvailable = hasBridge() && bc("liveTradingEnabled") === true && supportedLiveExchange;
+  if (liveKeysCard) liveKeysCard.style.display = supportedLiveExchange ? "block" : "none";
+  ["setKey", "setSecret", "setSaveKeys", "setTestKeys", "setClearKeys"].forEach((id) => { const control = $(id); if (control) control.disabled = !keyEntryAvailable; });
+  const keysNote = $("setKeysNote");
+  if (keysNote) keysNote.textContent = keyEntryAvailable ? t("set.keysNote") : t("set.keysAndroidOnly");
   $("setLang").value = s.lang;
   $("setEx").innerHTML = EX_IDS.map((e) => `<option value="${e}">${EX[e].label}</option>`).join("");
   $("setEx").value = s.exchange;
@@ -5156,6 +5162,7 @@ function bindUI() {
   };
   $("setEx").onchange = async (e) => {
     state.settings.exchange = e.target.value; save();
+    paintSettings();
     toast(t("saved"), "ok");
     closeStream();
     state.tickers = {};
