@@ -29,17 +29,21 @@ test('signed trading endpoints are explicitly restricted to spot balance/order o
   assert.match(bridge, /params\.remove\("quotePrice"\)/);
 });
 
-test('demo market data automatically retries exchanges and manual refresh restarts the live stream', () => {
+test('market data is live-only: no synthetic fallback, retries while offline, and clears stale quotes', () => {
+  assert.doesNotMatch(app, /function demoInit\(|function demoTick\(|function demoCandles\(|state\.dataMode = "demo"/);
+  assert.match(app, /return \[\];/);
+  const startData = app.slice(app.indexOf('async function startData()'), app.indexOf('function startStream()'));
+  assert.match(startData, /state\.dataMode = "off"/);
+  assert.match(startData, /state\.klines = state\.dataMode === "live" \?/);
   const timersStart = app.indexOf('function startTimers()');
   const timersEnd = app.indexOf('/* --------------------------------------------------------------- connection */', timersStart);
   const timers = app.slice(timersStart, timersEnd);
-  assert.match(timers, /state\.dataMode === "demo" && !liveRetryBusy/);
+  assert.match(timers, /state\.dataMode !== "live" && !liveRetryBusy/);
   assert.match(timers, /await fetchTickersSmart\(\)/);
-  assert.match(timers, /setConn\("live"\); renderAll\(\); renderChart\(\); startStream\(\)/);
-  const reloadStart = app.indexOf('$("mReload").onclick');
-  const reloadEnd = app.indexOf('// chart', reloadStart);
-  assert.match(app.slice(reloadStart, reloadEnd), /startStream\(\)/);
-  assert.match(app, /app retries automatically; tap ↻ in Markets/);
+  assert.match(timers, /state\.dataMode = "off"; state\.dataSource = "—"; state\.tickers = \{\}/);
+  assert.match(app, /Live exchange unavailable — prices are hidden, not simulated/);
+  assert.match(app, /function liveTickerFor\(sym, maxAgeMs = 15000\)/);
+  assert.match(app, /now\(\) - Number\(tk\.ts \|\| 0\) > 15000/);
 });
 
 test('exchange key entry is visible before keys are saved in the native app', () => {
@@ -139,7 +143,7 @@ test('signal screen refreshes selected candles on live data and labels freshness
   assert.match(app, /patchLiveSignalCandle\(sym, tk\)/);
   assert.match(app, /refreshSignalCandles\(true\)/);
   assert.match(app, /function refreshSignalCandles/);
-  assert.match(app, /STALE\/FALLBACK/);
+  assert.match(app, /NO LIVE FEED/);
   assert.match(app, /candles \$\{esc\(signalAge\)\} ago/);
 });
 
@@ -149,7 +153,7 @@ test('market trades fetch a fresh selected-exchange quote and refuse stale/demo 
   assert.match(app, /No fresh price from the selected exchange — market order blocked/);
   assert.match(app, /getFreshTickerForOrder\(sym, 0, true\)/);
   assert.match(app, /getFreshTickerForOrder\(state\.sym, 0, true\)/);
-  assert.match(app, /FALLBACK \$\{state\.dataSource\}/);
+  assert.match(app, /state\.dataSource} · LIVE/);
   assert.match(app, /Price moved more than 0\.25% since confirmation/);
   assert.match(app, /signalTickerPollAt >= 900/);
 });

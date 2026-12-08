@@ -50,7 +50,7 @@ button{background:none;border:0;cursor:pointer}
 .conn b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:0 0 auto;box-shadow:0 0 0 0 rgba(14,203,129,.6)}
 .dot.live{background:var(--up);animation:pulse 2s infinite}
-.dot.demo{background:var(--gold)}
+
 .dot.off{background:var(--dn)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(14,203,129,.5)}70%{box-shadow:0 0 0 7px rgba(14,203,129,0)}100%{box-shadow:0 0 0 0 rgba(14,203,129,0)}}
 .iconbtn{width:34px;height:34px;border-radius:10px;background:#141d31;border:1px solid var(--line);display:grid;place-items:center;font-size:15px}
@@ -1824,9 +1824,9 @@ const STR = {
     "mp.volskip": "Crash guard — entry skipped", "mp.brake": "Emergency exit (max hold)",
     "bot.entry": "Entry strength (signal score 5–40; lower = more trades)", "bot.dayT": "Daily profit target USDT (0 = off)", "bot.maxHold": "Max hold days (0 = off)", "bot.maxLoss": "Brake loss %",
     "bot.dca": "Auto-DCA", "bot.vol": "Crash guard", "bot.dcaDrop": "DCA drop %", "bot.dcaMax": "DCA max buys", "bot.volDrop": "Crash drop %", "mp.warn": "Exit when estimated net P&L reaches the minimum profit. Protective SL and max-hold loss brake remain active; either can close a trade at a loss. Fees, slippage, gaps, and execution delay can change the final result.",
-    "conn.live": "live", "conn.demo": "demo data", "conn.off": "offline", "conn.loading": "loading…",
+    "conn.live": "live", "conn.off": "offline · no simulated prices", "conn.loading": "loading…",
     "sort.vol": "🔥 Top volume", "sort.gain": "📈 Gainers", "sort.loss": "📉 Losers", "sort.fav": "★ Watchlist",
-    "demo.note": "⚠ No exchange connection — simulated prices, not real. The app retries automatically; tap ↻ in Markets to retry now.",
+    "offline.note": "⚠ Live exchange unavailable — prices are hidden, not simulated. The app retries automatically; tap ↻ in Markets to retry now.",
     "m.note": "Tap a market to open its chart. Paper trading uses live prices; live trading needs API keys.",
     "chart.hint": "Drag on the chart to inspect candles.",
     "chart.analyse": "📊 Analyse", "chart.alert": "🔔 Alert", "chart.trade": "💱 Trade",
@@ -1967,9 +1967,9 @@ const STR = {
     "mp.volskip": "Crash guard — entry එක skip කළා", "mp.brake": "හදිසි පිටවීම (max hold)",
     "bot.entry": "Entry ශක්තිය (score 5–40; අඩු නම් trades වැඩියි)", "bot.dayT": "දෛනික profit ඉලක්කය USDT (0 = නෑ)", "bot.maxHold": "උපරිම hold දින (0 = නෑ)", "bot.maxLoss": "Brake loss %",
     "bot.dca": "Auto-DCA", "bot.vol": "Crash guard", "bot.dcaDrop": "DCA පහළවීම %", "bot.dcaMax": "DCA ගැනීම් ගණන", "bot.volDrop": "Crash %", "mp.warn": "Net P&L අවම ලාභයට ළඟා වූ විට exit වේ. Protective SL සහ max-hold loss brake තවම සක්‍රියයි; ඒවා පාඩුවකටත් trade එක වසා දැමිය හැක. Fees, slippage, price gaps සහ execution delay නිසා අවසන් ප්‍රතිඵලය වෙනස් විය හැක.",
-    "conn.live": "සජීවී", "conn.demo": "නියැදි දත්ත", "conn.off": "නොබැඳි", "conn.loading": "පූරණය…",
+    "conn.live": "සජීවී", "conn.off": "නොබැඳි · simulated මිල නැත", "conn.loading": "පූරණය…",
     "sort.vol": "🔥 වැඩිම පරිමාව", "sort.gain": "📈 ඉහළ ගිය", "sort.loss": "📉 පහළ ගිය", "sort.fav": "★ මගේ ලැයිස්තුව",
-    "demo.note": "⚠ හුවමාරු සම්බන්ධතාවක් නැහැ — පෙන්වන්නේ simulated මිලයි, සැබෑ මිල නොවේ. App එක නැවත සම්බන්ධ වීමට උත්සාහ කරයි; දැන් උත්සාහ කිරීමට Markets හි ↻ ඔබන්න.",
+    "offline.note": "⚠ සජීවී exchange සම්බන්ධතාව නැහැ — මිල සඟවා ඇත; simulated මිලක් නොපෙන්වයි. App එක නැවත උත්සාහ කරයි; දැන් උත්සාහ කිරීමට Markets හි ↻ ඔබන්න.",
     "m.note": "මිල සටහන බැලීමට යම් කොයින් එකක් ඔබන්න. Paper වෙළඳාම සජීවී මිල භාවිතා කරයි; සැබෑ වෙළඳාමට API යතුරු අවශ්‍යයි.",
     "chart.hint": "කැන්ඩල් බැලීමට ප්‍රස්තාරය මත ඇඟිල්ල අදින්න.",
     "chart.analyse": "📊 විශ්ලේෂණය", "chart.alert": "🔔 සටහන්", "chart.trade": "💱 වෙළඳාම",
@@ -2110,7 +2110,7 @@ const state = {
   klinesCache: {},          // "sym|tf" -> {at, candles}
   researchCache: {},         // symbol -> recent order-book/trade-flow report
   externalResearchCache: {}, // symbol -> timestamped news/macro/on-chain/fundamentals report
-  dataMode: "loading",      // live | demo | off
+  dataMode: "loading",      // live | off; never substitute simulated market data
   dataSource: "—",
   ci: null,                 // crosshair index
   chartInd: { ema: true, bb: false, vol: true, rsi: true },
@@ -2210,11 +2210,8 @@ function botCfg() {
 }
 
 /* ============================================================================
- * MARKET DATA — exchanges, WebSocket streams, REST fallback, offline demo
+ * MARKET DATA — live exchange WebSockets and REST; no simulated prices
  * ========================================================================== */
-function seedy(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-function mulberry(seed) { let a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-
 const EX = {
   binance: {
     label: "Binance", kind: "binance",
@@ -2311,6 +2308,12 @@ const EX = {
 };
 const EX_IDS = Object.keys(EX);
 const exNow = () => EX[state.settings.exchange] || EX.binance;
+const activeExchangeId = () => EX_IDS.find((id) => EX[id].label === state.dataSource) || state.settings.exchange;
+const activeEx = () => EX[activeExchangeId()] || exNow();
+function liveTickerFor(sym, maxAgeMs = 15000) {
+  const ticker = state.tickers[sym];
+  return state.dataMode === "live" && ticker && Number(ticker.last) > 0 && now() - Number(ticker.ts || 0) <= maxAgeMs ? ticker : null;
+}
 async function getFreshTickerForOrder(sym, maxAgeMs, force) {
   const ex = exNow(), maxAge = Math.max(0, Number(maxAgeMs) || 0);
   const cached = state.tickers[sym];
@@ -2501,54 +2504,6 @@ function checkBridgeReply(r, url) {
   return s;
 }
 
-/* --------------------------------------------------------- demo (simulated) */
-const DEMO_BASE = { BTCUSDT: 63000, ETHUSDT: 2450, BNBUSDT: 560, SOLUSDT: 145, XRPUSDT: 0.52, ADAUSDT: 0.34,
-  DOGEUSDT: 0.105, AVAXUSDT: 23.5, DOTUSDT: 4.1, LINKUSDT: 11.2, LTCUSDT: 68, TRXUSDT: 0.165, ATOMUSDT: 4.4,
-  NEARUSDT: 3.6, APTUSDT: 5.4, ARBUSDT: 0.62, OPUSDT: 1.15, SUIUSDT: 1.35, INJUSDT: 17.5, TIAUSDT: 4.3,
-  FILUSDT: 3.4, ETCUSDT: 18.6, BCHUSDT: 330, PEPEUSDT: 0.0000075, SHIBUSDT: 0.0000135, TONUSDT: 5.2 };
-const demo = { prices: {}, klines: {}, timer: null };
-
-function demoInit() {
-  WATCHLIST.forEach((s) => {
-    const rnd = mulberry(seedy(s) + 7);
-    const base = DEMO_BASE[s] || 1 + (seedy(s) % 5000) / 100;
-    const chg = (rnd() - 0.45) * 9;
-    const last = base * (1 + chg / 100);
-    demo.prices[s] = { last, open: base, high: base * (1 + Math.abs(chg) / 100 + rnd() * 0.01), low: base * (1 - Math.abs(chg) / 60), vol: 5e6 + rnd() * 9e7, ts: now() };
-  });
-}
-function demoTick() {
-  Object.keys(demo.prices).forEach((s) => {
-    const p = demo.prices[s];
-    const rnd = Math.random;
-    const vol = s === "BTCUSDT" ? 0.0009 : 0.0022;
-    p.last = Math.max(1e-8, p.last * (1 + (rnd() - 0.5) * vol));
-    p.high = Math.max(p.high, p.last); p.low = Math.min(p.low, p.last);
-    p.vol += rnd() * 20000;
-    p.ts = now();
-    publishTicker(s, { last: p.last, chg: ((p.last - p.open) / p.open) * 100, high: p.high, low: p.low, vol: p.vol, ts: p.ts });
-  });
-}
-function demoCandles(sym, tf, n) {
-  const base = (demo.prices[sym] && demo.prices[sym].last) || DEMO_BASE[sym] || 100;
-  const rnd = mulberry(seedy(sym + tf) + Math.floor(now() / (TF_MIN[tf] * 60000)));
-  const step = TF_MIN[tf] * 60000;
-  const t0 = Math.floor(now() / step) * step - (n - 1) * step;
-  const vol = sym === "BTCUSDT" ? 0.006 : 0.012;
-  const out = [];
-  let p = base * (1 - (rnd() - 0.45) * 0.06);
-  for (let i = 0; i < n; i++) {
-    const drift = ((i / n) - 0.5) * 0.002;
-    const o = p, c = Math.max(1e-10, p * (1 + (rnd() - 0.5) * vol / 3 + drift));
-    const h = Math.max(o, c) * (1 + rnd() * vol / 6), l = Math.min(o, c) * (1 - rnd() * vol / 6);
-    out.push({ t: t0 + i * step, o, h, l, c, v: 500 + rnd() * 2500 });
-    p = c;
-  }
-  // anchor the last close on the current demo price so the chart matches the ticker
-  const k = base / out[out.length - 1].c;
-  return out.map((x) => ({ t: x.t, o: x.o * k, h: x.h * k, l: x.l * k, c: x.c * k, v: x.v }));
-}
-
 /* ------------------------------------------------------------------ loading */
 let ws = null, wsTries = 0, wsTimer = null, pollTimer = null, tickTimer = null, signalPaintTimer = null;
 let signalTickerPollBusy = false, signalTickerPollAt = 0, liveRetryAt = 0, liveRetryBusy = false;
@@ -2559,8 +2514,9 @@ async function fetchTickersSmart() {
   for (const id of order) {
     try {
       const map = await EX[id].fetchTickers(WATCHLIST);
-      if (map && Object.keys(map).length) {
-        Object.assign(state.tickers, map);
+      const validMap = Object.fromEntries(Object.entries(map || {}).filter(([, ticker]) => Number(ticker && ticker.last) > 0 && Number.isFinite(Number(ticker.last))));
+      if (Object.keys(validMap).length) {
+        state.tickers = validMap;
         state.dataMode = "live"; state.dataSource = EX[id].label;
         if (id !== state.settings.exchange) logLine("data: " + EX[id].label + " (fallback)", "warn");
         return true;
@@ -2573,7 +2529,7 @@ async function fetchTickersSmart() {
 
 async function fetchKlinesSmart(sym, tf, limit) {
   const key = sym + "|" + tf;
-  const order = [state.settings.exchange].concat(EX_IDS.filter((e) => e !== state.settings.exchange));
+  const order = [activeExchangeId(), ...EX_IDS.filter((e) => e !== activeExchangeId())];
   for (const id of order) {
     try {
       const k = await EX[id].fetchKlines(sym, tf, limit);
@@ -2583,9 +2539,8 @@ async function fetchKlinesSmart(sym, tf, limit) {
       }
     } catch (e) { /* try next */ }
   }
-  const c = demoCandles(sym, tf, Math.min(limit, 300));
-  state.klinesCache[key] = { at: now(), candles: c, source: "demo" };
-  return c;
+  delete state.klinesCache[key];
+  return [];
 }
 function closedCandlesOnly(candles, tf, at) {
   const frameMs = Math.max(1, Number(TF_MIN[tf]) || 5) * 60000;
@@ -2597,7 +2552,7 @@ function patchLiveSignalCandle(sym, ticker) {
   if (state.dataMode !== "live" || sym !== state.sym || !(Number(ticker && ticker.last) > 0)) return;
   const key = sym + "|" + state.tf;
   const cache = state.klinesCache[key];
-  if (!cache || cache.source !== state.settings.exchange || !Array.isArray(cache.candles) || !cache.candles.length) return;
+  if (!cache || cache.source !== activeExchangeId() || !Array.isArray(cache.candles) || !cache.candles.length) return;
   const frameMs = Math.max(1, Number(TF_MIN[state.tf]) || 5) * 60_000;
   const tickTs = Number(ticker.ts) || now();
   const frameStart = Math.floor(tickTs / frameMs) * frameMs;
@@ -2635,29 +2590,22 @@ async function startData() {
   setConn("loading");
   const ok = await fetchTickersSmart();
   if (!ok) {
-    demoInit();
-    state.dataMode = "demo"; state.dataSource = "demo";
-    Object.keys(demo.prices).forEach((s) => {
-      const p = demo.prices[s];
-      state.tickers[s] = { last: p.last, chg: ((p.last - p.open) / p.open) * 100, high: p.high, low: p.low, vol: p.vol, ts: now() };
-    });
-    logLine("no exchange connection — demo data", "warn");
+    state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; state.klinesCache = {};
+    logLine("live exchange feed unavailable — showing no market prices", "warn");
   }
-  setConn(state.dataMode === "live" ? "live" : "demo");
-  state.klines = await fetchKlinesSmart(state.sym, state.tf, 300);
+  setConn(state.dataMode === "live" ? "live" : "off");
+  state.klines = state.dataMode === "live" ? await fetchKlinesSmart(state.sym, state.tf, 300) : [];
   renderAll();
+  renderChart();
   startStream();
   startTimers();
 }
 
 function startStream() {
   closeStream();
-  if (state.dataMode === "demo") {
-    if (!demo.timer) demo.timer = setInterval(demoTick, 1500);
-    return;
-  }
-  if (demo.timer) { clearInterval(demo.timer); demo.timer = null; }
-  const ex = exNow();
+  if (state.dataMode !== "live") { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } return; }
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  const ex = activeEx();
   const syms = WATCHLIST.map((s) => ex.nsym(s));
   try {
     ws = new WebSocket(ex.wsUrl(syms));
@@ -2700,7 +2648,8 @@ function startPolling() {
   pollTimer = setInterval(async () => {
     if (document.hidden) return;
     try {
-      const map = await EX[state.settings.exchange].fetchTickers(WATCHLIST);
+      const ex = activeEx();
+      const map = await ex.fetchTickers(WATCHLIST);
       Object.keys(map).forEach((s) => publishTicker(s, map[s]));
     } catch (e) { }
   }, 7000);
@@ -2716,7 +2665,7 @@ function startTimers() {
         signalTickerPollBusy = true;
         signalTickerPollAt = now();
         try {
-          const ex = exNow();
+          const ex = activeEx();
           publishTicker(state.sym, await ex.fetchTicker(ex.nsym(state.sym)));
         } catch (_) { /* retain the old quote; the signal view labels its age/source */ }
         finally { signalTickerPollBusy = false; }
@@ -2727,15 +2676,16 @@ function startTimers() {
   }, 1000);
   tickTimer = setInterval(async () => {
     if (document.hidden) return;
-    if (state.dataMode === "demo" && !liveRetryBusy && now() - liveRetryAt >= 30000) {
+    if (state.dataMode !== "live" && !liveRetryBusy && now() - liveRetryAt >= 10000) {
       liveRetryAt = now(); liveRetryBusy = true;
       try {
         if (await fetchTickersSmart()) {
           state.klines = await fetchKlinesSmart(state.sym, state.tf, 300);
+          state.dataMode = "live";
           setConn("live"); renderAll(); renderChart(); startStream();
-          logLine("live market feed restored · " + state.dataSource, "ok");
+          logLine("live market feed connected · " + state.dataSource, "ok");
         }
-      } catch (_) { /* stay in clearly labeled demo mode and retry later */ }
+      } catch (_) { /* remain offline with prices hidden; retry later */ }
       finally { liveRetryBusy = false; }
     }
     // Keep the visible chart and signal candles in step with the selected live market.
@@ -2753,20 +2703,33 @@ function startTimers() {
         }
       }
     }
-    if (state.dataMode === "live" && (!state.tickers[state.sym] || now() - state.tickers[state.sym].ts > 60000)) {
-      const ok = await fetchTickersSmart();
-      if (!ok) { demoInit(); state.dataMode = "demo"; state.dataSource = "demo"; setConn("demo"); startStream(); }
+    if (state.dataMode === "live") {
+      const staleBefore = now() - 15000;
+      let expired = false;
+      Object.keys(state.tickers).forEach((sym) => {
+        if (!state.tickers[sym] || Number(state.tickers[sym].ts || 0) < staleBefore) {
+          delete state.tickers[sym]; expired = true;
+        }
+      });
+      if (expired) { paintMarkets(); paintTickerStrip(); paintChartHeader(); paintTrade(); }
+      const selected = state.tickers[state.sym];
+      if (!selected || now() - Number(selected.ts || 0) > 15000) {
+        if (!await fetchTickersSmart()) {
+          state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; state.klines = []; state.klinesCache = {};
+          setConn("off"); startStream(); renderAll(); renderChart();
+        }
+      }
     }
     if (state.tab === "signals") paintSignals();
-  }, 20000);
+  }, 5000);
 }
 
 /* --------------------------------------------------------------- connection */
 function setConn(mode) {
   const dot = $("connDot"), txt = $("connTxt");
-  dot.className = "dot " + (mode === "live" ? "live" : mode === "demo" ? "demo" : mode === "loading" ? "" : "off");
-  txt.textContent = mode === "live" ? (state.dataSource + " · " + t("conn.live")) : mode === "demo" ? t("conn.demo") : mode === "loading" ? t("conn.loading") : t("conn.off");
-  $("mNote").textContent = state.dataMode === "demo" ? t("demo.note") : t("m.note");
+  dot.className = "dot " + (mode === "live" ? "live" : mode === "loading" ? "" : "off");
+  txt.textContent = mode === "live" ? (state.dataSource + " · " + t("conn.live")) : mode === "loading" ? t("conn.loading") : t("conn.off");
+  $("mNote").textContent = state.dataMode === "off" ? t("offline.note") : t("m.note");
 }
 
 /* ============================================================================
@@ -2899,7 +2862,7 @@ function paintRow(row, sym) {
   const tk = state.tickers[sym];
   const px = row.querySelector('[data-px="' + sym + '"]');
   const ch = row.querySelector('[data-chg="' + sym + '"]');
-  if (!tk) { if (px) px.textContent = "—"; return; }
+  if (!tk || state.dataMode !== "live" || now() - Number(tk.ts || 0) > 15000) { if (px) px.textContent = "—"; if (ch) ch.textContent = "—"; return; }
   pushHist(sym, tk.last);
   if (px) px.textContent = fmtPrice(tk.last);
   if (ch) {
@@ -2937,9 +2900,9 @@ function paintTickerStrip() {
   const box = $("tickTrack");
   const items = state.favs.concat(WATCHLIST.filter((s) => state.favs.indexOf(s) < 0)).slice(0, 14);
   const html = items.map((s) => {
-    const tk = state.tickers[s] || {};
-    return `<span class="tk">${esc(s.replace("USDT", "/USDT"))} <b>${fmtPrice(tk.last)}</b>
-      <span class="${(tk.chg || 0) >= 0 ? "up" : "dn"}">${fmtPct(tk.chg || 0)}</span></span>`;
+    const tk = liveTickerFor(s);
+    return `<span class="tk">${esc(s.replace("USDT", "/USDT"))} <b>${fmtPrice(tk && tk.last)}</b>
+      <span class="${(tk && tk.chg || 0) >= 0 ? "up" : "dn"}">${tk ? fmtPct(tk.chg || 0) : "—"}</span></span>`;
   }).join("");
   box.innerHTML = html + html;
 }
@@ -2949,7 +2912,7 @@ function paintTickerStrip() {
  * ========================================================================== */
 function paintChartHeader() {
   if (BGQ) return; /* 24/7 bg engine — skip UI */
-  const tk = state.tickers[state.sym] || {};
+  const tk = liveTickerFor(state.sym) || {};
   $("symName").textContent = state.sym.replace("USDT", "/USDT");
   const b = $("chgBadge");
   b.textContent = fmtPct(tk.chg || 0);
@@ -2957,7 +2920,7 @@ function paintChartHeader() {
   const c = state.klines.length ? state.klines[state.klines.length - 1] : null;
   const hi = tk.high || (c ? c.h : 0), lo = tk.low || (c ? c.l : 0);
   $("chartStats").innerHTML = [
-    ["Last", fmtPrice(tk.last || (c && c.c))],
+    ["Last", fmtPrice(tk.last)],
     ["24h high", fmtPrice(hi)],
     ["24h low", fmtPrice(lo)],
     ["24h vol", tk.vol ? (tk.vol / 1e6).toFixed(2) + "M" : "—"],
@@ -2986,7 +2949,7 @@ function renderChart() {
   const all = state.klines;
   if (!all || all.length < 5) {
     ctx.fillStyle = "#5b6a86"; ctx.font = "13px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("loading…", W / 2, H / 2);
+    ctx.fillText(state.dataMode === "live" ? "Live candles loading…" : "Live market data unavailable · tap ↻", W / 2, H / 2);
     renderRsi();
     return;
   }
@@ -3076,7 +3039,7 @@ function renderChart() {
     });
   }
   // last price marker
-  const tk = state.tickers[state.sym];
+  const tk = liveTickerFor(state.sym);
   const lastP = (tk && tk.last) || candles[candles.length - 1].c;
   if (lastP >= mn && lastP <= mx) {
     const y = Y(lastP);
@@ -3174,15 +3137,17 @@ function bindChartTouch() {
 async function loadChart() {
   paintChartHeader();
   const cache = state.klinesCache[state.sym + "|" + state.tf];
-  if (state.dataMode === "demo" || !cache || now() - cache.at > 30000) {
+  if (state.dataMode !== "live") {
+    state.klines = [];
+  } else if (!cache || now() - cache.at > 30000) {
     state.klines = await fetchKlinesSmart(state.sym, state.tf, 300);
   } else {
     state.klines = cache.candles;
   }
   renderChart();
-  if (!state.tickers[state.sym]) {
+  if (state.dataMode === "live" && !state.tickers[state.sym]) {
     try {
-      const tk = await exNow().fetchTicker(exNow().nsym(state.sym));
+      const tk = await activeEx().fetchTicker(activeEx().nsym(state.sym));
       publishTicker(state.sym, tk);
     } catch (e) { }
   }
@@ -3201,7 +3166,7 @@ async function refreshSignalCandles(force) {
   if (!force && state.dataMode === "live" && cache && cache.source === state.settings.exchange && now() - cache.at < 15000) return;
   signalRefreshBusy = true;
   try {
-    const candles = state.dataMode === "demo" ? demoCandles(sym, tf, 300) : await fetchKlinesSmart(sym, tf, 300);
+    const candles = state.dataMode === "live" ? await fetchKlinesSmart(sym, tf, 300) : [];
     if (state.sym === sym && state.tf === tf) {
       state.klines = candles;
       paintSignals();
@@ -3220,10 +3185,11 @@ function paintSignals() {
   lastReport = rep;
   if (!rep.ok) return;
   const signalCache = state.klinesCache[state.sym + "|" + state.tf];
-  const signalTicker = state.tickers[state.sym];
+  const signalTicker = liveTickerFor(state.sym);
   const tickAgeMs = signalTicker ? Math.max(0, now() - Number(signalTicker.ts || 0)) : Infinity;
-  const signalFresh = !!(signalCache && now() - signalCache.at <= 45000 && tickAgeMs <= 15000);
-  const signalSource = state.dataMode === "demo" ? "DEMO" : state.dataMode === "live" && signalCache && signalCache.source === state.settings.exchange && signalFresh ? "LIVE" : signalCache ? `STALE/FALLBACK ${signalCache.source}` : "NO FEED";
+  const signalFresh = !!(state.dataMode === "live" && signalCache && signalCache.source === activeExchangeId() && now() - signalCache.at <= 45000 && signalTicker);
+  const signalSource = signalFresh ? `${signalCache.source.toUpperCase()} · LIVE` : "NO LIVE FEED";
+  if (!signalFresh) { v.className = "verdict neutral"; v.innerHTML = `<div class="v">—</div><div class="small mut">Live exchange data is unavailable or stale.</div>`; return; }
   const signalAge = signalTicker && tickAgeMs < 60_000 ? ago(signalTicker.ts) : signalCache ? ago(signalCache.at) : "—";
   const cls = rep.verdict.indexOf("BUY") >= 0 ? "buy" : rep.verdict.indexOf("SELL") >= 0 ? "sell" : "neutral";
   const col = cls === "buy" ? "#0ecb81" : cls === "sell" ? "#f6465d" : "#8394b4";
@@ -3490,7 +3456,7 @@ function renderAll() {
   paintBot();
   paintScan();
   scanInfo();
-  setConn(state.dataMode === "live" ? "live" : state.dataMode === "demo" ? "demo" : "off");
+  setConn(state.dataMode === "live" ? "live" : "off");
 }
 
 /* ============================================================================
@@ -3885,13 +3851,13 @@ function paintPositions() {
   const ps = paper().positions;
   if (!ps.length) { box.innerHTML = '<div class="empty">' + t("trade.none") + "</div>"; return; }
   box.innerHTML = ps.map((p) => {
-    const tk = state.tickers[p.sym] || {};
+    const tk = liveTickerFor(p.sym, 5000) || {};
     const hasPrice = Number(tk.last) > 0 && Number.isFinite(Number(tk.last));
     const currentPrice = hasPrice ? Number(tk.last) : null;
     const pnl = hasPrice ? posNetPnl(p, currentPrice) : null;
     const pct = hasPrice && p.entry ? (pnl / (p.entry * p.qty)) * 100 : 0;
     const quoteAgeMs = tk.ts ? Math.max(0, now() - Number(tk.ts)) : Infinity;
-    const quoteMode = !hasPrice ? "NO QUOTE" : state.dataMode === "demo" ? "DEMO" : state.dataMode === "live" && state.dataSource === exNow().label && quoteAgeMs <= 5000 ? "LIVE" : state.dataMode === "live" ? `STALE/FALLBACK ${state.dataSource}` : "NO FEED";
+    const quoteMode = !hasPrice ? "NO QUOTE" : state.dataMode === "live" && quoteAgeMs <= 5000 ? `${state.dataSource} · LIVE` : "NO LIVE FEED";
     const quoteStatus = `${quoteMode} · ${Number.isFinite(quoteAgeMs) ? ago(tk.ts) : "—"}`;
     const chartPrice = currentPrice || Number(p.entry);
     // Adaptive exits trail in p.trailStop; show that active stop rather than the original SL.
@@ -3978,14 +3944,14 @@ function paintHistory() {
 }
 
 function updateOrderEst() {
-  const tk = state.tickers[state.sym] || {};
+  const tk = liveTickerFor(state.sym, 5000) || {};
   const qty = parseFloat($("ordAmt").value) || 0;
   const price = parseFloat($("ordPrice").value) || tk.last || 0;
   const v = qty * price;
   $("buyEst").textContent = v ? fmtUsd(v) : t("trade.est") + " —";
   $("sellEst").textContent = v ? fmtUsd(v) : t("trade.est") + " —";
   const quoteAgeMs = tk.ts ? Math.max(0, now() - Number(tk.ts)) : Infinity;
-  let quoteMode = state.dataMode === "demo" ? "DEMO" : state.dataMode !== "live" ? "NO FEED" : state.dataSource === exNow().label ? "LIVE" : `FALLBACK ${state.dataSource}`;
+  let quoteMode = state.dataMode === "live" ? `${state.dataSource} · LIVE` : "NO LIVE FEED";
   if (state.settings.liveMode === "live") {
     const creds = liveCredentialStatus();
     if (creds && creds.testnet) quoteMode = tk.environment === "testnet" ? "TESTNET LIVE" : "MAINNET DATA · TESTNET ORDER";
@@ -3995,7 +3961,7 @@ function updateOrderEst() {
 }
 
 async function placeOrder(side) {
-  const tk = state.tickers[state.sym] || {};
+  const tk = liveTickerFor(state.sym, 5000) || {};
   const live = state.settings.liveMode === "live";
   const isLimit = document.querySelector("#typeSeg button.on").dataset.t === "limit";
   if (live && side === "SELL" && $("ordAmt").dataset.quickBuy === "1") {
@@ -4281,6 +4247,7 @@ async function confirmAutoTimeframes(sym, baseTf, direction) {
 async function autoConfigureBot(startAfter) {
   const status = $("autoBotStatus");
   if (bot().running) { toast(t("bot.running"), "bad"); return null; }
+  if (state.dataMode !== "live" && !await fetchTickersSmart()) { state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; if (status) status.textContent = "Live exchange feed unavailable; no simulated market data is used."; toast(t("offline.note"), "bad", 4000); return null; }
   if (startAfter && state.settings.aiProvider === "arena" && !state.settings.aiKey) {
     if (status) status.textContent = t("bot.arenaNeedKey");
     toast(t("bot.arenaNeedKey"), "bad"); return null;
@@ -4289,15 +4256,7 @@ async function autoConfigureBot(startAfter) {
   try {
     if (Object.keys(state.tickers).filter((sym) => WATCHLIST.includes(sym)).length < 3) {
       const live = await fetchTickersSmart();
-      if (!live) {
-        demoInit();
-        state.dataMode = "demo"; state.dataSource = "demo";
-        Object.keys(demo.prices).forEach((sym) => {
-          const p = demo.prices[sym];
-          state.tickers[sym] = { last: p.last, chg: ((p.last - p.open) / p.open) * 100, high: p.high, low: p.low, vol: p.vol, ts: now() };
-        });
-        setConn("demo");
-      }
+      if (!live) { state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; setConn("off"); return null; }
     }
     const ranked = Object.keys(state.tickers).filter((sym) => WATCHLIST.includes(sym) && state.tickers[sym] && Number(state.tickers[sym].last) > 0 && Number(state.tickers[sym].chg) > -12)
       .sort((a, b) => Number((state.tickers[b] || {}).vol || 0) - Number((state.tickers[a] || {}).vol || 0));
@@ -4354,7 +4313,7 @@ async function botEvalSymbol(sym, cfg) {
   const b = bot();
   if (state.settings.liveMode !== "paper") { logLine("Bot execution is paper-only; no live order sent", "warn"); return; }
   const ticker = state.tickers[sym];
-  if (!ticker || !(Number(ticker.last) > 0)) return; // unsupported/temporarily unavailable on the selected exchange
+  if (state.dataMode !== "live" || !ticker || !(Number(ticker.last) > 0) || now() - Number(ticker.ts || 0) > 15000) return; // no paper decisions on missing/stale live quotes
   if (cfg.autoConfig && (!Number(ticker.ts) || now() - Number(ticker.ts) > 120000)) {
     logLine(`${sym} entry blocked — live ticker is stale`, "warn");
     return;
@@ -4969,11 +4928,11 @@ function bindUI() {
   $("mReload").onclick = async () => {
     toast("…", "", 900);
     const ok = await fetchTickersSmart();
-    if (!ok) { demoInit(); state.dataMode = "demo"; state.dataSource = "demo"; }
+    if (!ok) { state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; state.klines = []; toast(t("offline.note"), "bad", 3600); }
     else state.dataMode = "live";
-    setConn(state.dataMode === "live" ? "live" : "demo");
+    setConn(state.dataMode === "live" ? "live" : "off");
     startStream();
-    state.klines = await fetchKlinesSmart(state.sym, state.tf, 300);
+    state.klines = state.dataMode === "live" ? await fetchKlinesSmart(state.sym, state.tf, 300) : [];
     renderAll(); renderChart();
   };
 
@@ -5177,12 +5136,12 @@ function bindUI() {
     paintSettings();
     toast(t("saved"), "ok");
     closeStream();
-    state.tickers = {};
+    state.tickers = {}; state.dataMode = "loading"; state.dataSource = "—";
     const ok = await fetchTickersSmart();
-    if (!ok) { demoInit(); state.dataMode = "demo"; state.dataSource = "demo"; toast(t("demo.note"), "bad", 3600); }
+    if (!ok) { state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; state.klines = []; toast(t("offline.note"), "bad", 3600); }
     else state.dataMode = "live";
-    state.klines = await fetchKlinesSmart(state.sym, state.tf, 300);
-    startStream(); setConn(state.dataMode === "live" ? "live" : "demo"); renderAll(); renderChart();
+    state.klines = state.dataMode === "live" ? await fetchKlinesSmart(state.sym, state.tf, 300) : [];
+    startStream(); setConn(state.dataMode === "live" ? "live" : "off"); renderAll(); renderChart();
   };
   const toggles = [["setSound", "sound"], ["setHaptic", "haptic"], ["setTts", "tts"], ["setKeep", "keep"]];
   toggles.forEach(([id, k]) => $(id).onclick = () => {
@@ -5342,13 +5301,15 @@ async function runScan() {
   for (const sym of list) {
     if (!s.running) break;
     try {
-      const k = state.dataMode === "demo" ? demoCandles(sym, s.tf, 150) : await fetchKlinesSmart(sym, s.tf, 150);
+      if (state.dataMode !== "live") break;
+      const k = await fetchKlinesSmart(sym, s.tf, 150);
+      if (k.length < 30) { s.done++; continue; }
       const rep = TA.analyze(k);
       if (rep.ok) s.rows.push({ sym, verdict: rep.verdict, score: rep.score, conf: rep.confidence, price: rep.price, conflict: !!rep.conflict });
     } catch (e) { /* skip symbol */ }
     s.done++;
     if (s.done % 4 === 0 || s.done === s.total) paintScan();
-    if (state.dataMode !== "demo") await sleep(90);      // be kind to the exchange rate limits
+    await sleep(90);      // be kind to the exchange rate limits
   }
   s.running = false; s.at = now();
   paintScan(); scanInfo();
@@ -5412,7 +5373,9 @@ async function paintMTF() {
   for (const tf of tfs) {
     if (token !== mtfToken || sym !== state.sym) return;     // symbol/timeframe changed mid-flight
     try {
-      const k = state.dataMode === "demo" ? demoCandles(sym, tf, 200) : await fetchKlinesSmart(sym, tf, 200);
+      if (state.dataMode !== "live") throw new Error("live feed unavailable");
+      const k = await fetchKlinesSmart(sym, tf, 200);
+      if (k.length < 30) throw new Error("live candles unavailable");
       const rep = TA.analyze(k);
       if (rep.verdict.indexOf("BUY") >= 0) buy++;
       else if (rep.verdict.indexOf("SELL") >= 0) sell++;
@@ -5581,7 +5544,7 @@ Object.assign(STR.en, {
   "a.pin.ok": "on — app එක අගුලු වෙනවා", "a.pin.no": "off — PIN එකක් දාන්න",
   "a.auto.ok": "on", "a.auto.no": "off",
   "a.keys.dev": "on-device (bridge) — secret web/page එකට යන්නේ නෑ", "a.keys.no": "no keys saved", "a.keys.web": "browser — live trading N/A",
-  "a.mode.live": "live exchange data", "a.mode.demo": "simulated demo data",
+  "a.mode.live": "live exchange data", "a.mode.off": "offline · prices hidden",
   "a.store.dev": "Android secure bridge", "a.store.web": "browser localStorage only",
   "mod.net": "📡 Network Management", "mod.net.d": "Exchange latency probes + request log — හැමදාම real.",
   "net.conn": "Connection", "net.ws": "Stream", "net.src": "Data source", "net.reqs": "Requests",
@@ -5625,7 +5588,7 @@ Object.assign(STR.si, {
   "a.pin.ok": "ON — app එක අගුලු වෙනවා", "a.pin.no": "OFF — PIN එකක් දාන්න",
   "a.auto.ok": "ON", "a.auto.no": "OFF",
   "a.keys.dev": "device එකේ (bridge) — secret web page එකට යන්නේ නෑ", "a.keys.no": "keys save වෙලා නෑ", "a.keys.web": "browser — live trading N/A",
-  "a.mode.live": "live exchange data", "a.mode.demo": "සිමියුලේටඩ් demo data",
+  "a.mode.live": "live exchange data", "a.mode.off": "නොබැඳි · මිල සඟවා ඇත",
   "a.store.dev": "Android secure bridge", "a.store.web": "browser localStorage විතරයි",
   "mod.net": "📡 ජාල කළමනාකරණය", "mod.net.d": "Exchange latency probes + request log — හැම එකක්ම real.",
   "net.conn": "සම්බන්ධතාව", "net.ws": "Stream", "net.src": "Data source", "net.reqs": "Requests",
@@ -5886,7 +5849,7 @@ function auditRows() {
     [T("a.pin"), S.sec.pin ? [1, T("a.pin.ok")] : [0, T("a.pin.no")]],
     [T("a.auto"), S.sec.autolock > 0 ? [1, T("a.auto.ok") + " · " + S.sec.autolock + " " + T("u.min")] : [0, T("a.auto.no")]],
     [T("a.keys"), keysDev ? [1, T("a.keys.dev")] : isAndroid ? [1, T("a.keys.no")] : [2, T("a.keys.web")]],
-    [T("a.mode"), st && st.dataMode === "live" ? [1, T("a.mode.live")] : [2, T("a.mode.demo")]],
+    [T("a.mode"), st && st.dataMode === "live" ? [1, T("a.mode.live")] : [0, T("a.mode.off")]],
     [T("a.store"), isAndroid ? [1, T("a.store.dev")] : [2, T("a.store.web")]],
   ];
 }
