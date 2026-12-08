@@ -8,12 +8,16 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+env:
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
 jobs:
   build-debug-apk:
     name: Test and build installable debug APK
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out source
@@ -31,11 +35,21 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android platform and build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Configure Android SDK components
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          fi
+          if [ -z "${SDKMANAGER:-}" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "Android SDK command-line tools missing from $ANDROID_HOME" >&2
+            exit 1
+          fi
+          echo "sdkmanager=$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
       - name: Install Node dependencies
         run: npm ci
@@ -49,10 +63,43 @@ jobs:
       - name: Build debug APK
         run: npm run android:debug
 
-      - name: Upload installable APK
+      - name: Verify APK contents and calculate checksum
+        id: verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep -q 'classes.dex'
+          unzip -l "$APK" | grep -q 'AndroidManifest.xml'
+          unzip -l "$APK" | grep -q 'assets/public/index.html'
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          SIZE=$(stat -c%s "$APK")
+          echo "apk_sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "Verified app-debug.apk: $SIZE bytes, SHA-256 $SHA"
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: CryptoAI-PRO-debug-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
+
+      - name: Publish rolling GitHub APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-debug
+          name: CryptoAI PRO debug APK (build ${{ github.run_number }})
+          prerelease: true
+          overwrite_files: true
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          body: |
+            Installable CryptoAI PRO Android debug APK from commit `${{ github.sha }}`.
+
+            Download `app-debug.apk`, open it on Android, and allow installation from your browser/file manager if prompted.
+            This is a debug-signed APK. Live order execution has not been verified on an exchange/device. The app's automated bot remains paper-only.
+
+            SHA-256: `${{ steps.verify.outputs.apk_sha256 }}`
+            Size: ${{ steps.verify.outputs.apk_size }} bytes
