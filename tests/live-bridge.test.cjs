@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const bridge = fs.readFileSync('android-src/com/cryptoai/pro/SecureTradingBridge.java', 'utf8');
 const app = fs.readFileSync('index.html', 'utf8');
 const androidSetup = fs.readFileSync('scripts/prepare-android.mjs', 'utf8');
+const serviceWorker = fs.readFileSync('service-worker.js', 'utf8');
+const workflow = fs.readFileSync('.github/workflows/android-apk.yml', 'utf8');
 
 test('Android bridge stores exchange credentials with an Android Keystore AES-GCM key', () => {
   assert.match(bridge, /AndroidKeyStore/);
@@ -13,6 +15,14 @@ test('Android bridge stores exchange credentials with an Android Keystore AES-GC
   assert.match(bridge, /jsonValueString\(object\.get\(key\)\)/);
   assert.doesNotMatch(bridge, /JSONObject\.valueToString/);
   assert.match(androidSetup, /android:allowBackup="false"/);
+});
+
+test('APK updates clear cached web shells and use increasing Android version codes', () => {
+  assert.match(serviceWorker, /cryptoai-shell-v20/);
+  assert.match(androidSetup, /ANDROID_VERSION_CODE/);
+  assert.match(androidSetup, /versionCode \$\{requestedVersionCode\}/);
+  assert.match(workflow, /ANDROID_VERSION_CODE: \$\{\{ github\.run_number \}\}/);
+  assert.match(bridge, /android-secure-bridge-1\.1-live-quotes/);
 });
 
 test('public market-data GETs tolerate Android WebView origins but remain HTTPS exchange-allowlisted', () => {
