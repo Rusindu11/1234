@@ -2537,6 +2537,7 @@ function checkBridgeReply(r, url) {
 let ws = null, wsTries = 0, wsTimer = null, pollTimer = null, tickTimer = null, signalPaintTimer = null;
 let signalTickerPollBusy = false, signalTickerPollAt = 0, liveRetryAt = 0, liveRetryBusy = false;
 let allExchangeRefreshAt = 0, allExchangeRefreshBusy = false;
+const allExchangeSockets = Object.create(null), allExchangeSocketTimers = Object.create(null), allExchangeSocketRetries = Object.create(null);
 
 async function fetchTickersSmart() {
   const preferred = [state.settings.exchange, ...EX_IDS.filter((id) => id !== state.settings.exchange)];
@@ -2550,7 +2551,7 @@ async function fetchTickersSmart() {
         .filter(([, ticker]) => Number(ticker && ticker.last) > 0 && Number.isFinite(Number(ticker.last)))
         .map(([sym, ticker]) => [sym, { ...ticker, source: id, ts: Number(ticker.ts) || now() }]));
       state.marketQuotes[id] = validMap;
-      state.marketFeeds[id] = { ok: Object.keys(validMap).length > 0, count: Object.keys(validMap).length, at: now(), error: Object.keys(validMap).length ? "" : "empty/invalid quote response" };
+      state.marketFeeds[id] = { ...(state.marketFeeds[id] || {}), ok: Object.keys(validMap).length > 0, count: Object.keys(validMap).length, at: now(), error: Object.keys(validMap).length ? "" : "empty/invalid quote response" };
       if (Object.keys(validMap).length) anyQuotes = true;
       else failures.push(EX[id].label + ": empty/invalid quote response");
     } else {
@@ -2624,8 +2625,12 @@ function patchLiveSignalCandle(sym, ticker) {
 }
 
 function publishTicker(sym, tk) {
+  const price = Number(tk && tk.last);
+  if (!(price > 0) || !Number.isFinite(price)) return;
   const source = EX[tk && tk.source] ? tk.source : activeExchangeId(sym);
-  tk = { ...tk, source, ts: Number(tk && tk.ts) || now() };
+  tk = { ...tk, last: price, source, ts: Number(tk && tk.ts) || now() };
+  state.dataMode = "live";
+  state.dataError = "";
   (state.marketQuotes[source] || (state.marketQuotes[source] = {}))[sym] = tk;
   const prev = state.tickers[sym];
   const preferred = source === state.settings.exchange;
@@ -2657,16 +2662,78 @@ async function startData() {
   startTimers();
 }
 
+function respondToExchangePing(socket, raw, message) {
+  try {
+    if (raw === "ping") { socket.send("pong"); return true; }
+    if (message && message.op === "ping") { socket.send(JSON.stringify({ op: "pong" })); return true; }
+  } catch (e) { }
+  return false;
+}
+function markExchangeStreamLive(id) {
+  const feed = state.marketFeeds[id] || (state.marketFeeds[id] = { ok: false, count: 0, at: 0, error: "" });
+  feed.ok = true;
+  feed.error = "";
+  feed.wsAt = now();
+  feed.transport = "websocket";
+  feed.count = Math.max(Number(feed.count) || 0, Object.keys(state.marketQuotes[id] || {}).length);
+}
+function closeOtherExchangeStreams() {
+  Object.keys(allExchangeSocketTimers).forEach((id) => { clearTimeout(allExchangeSocketTimers[id]); delete allExchangeSocketTimers[id]; });
+  Object.keys(allExchangeSockets).forEach((id) => {
+    const socket = allExchangeSockets[id]; delete allExchangeSockets[id];
+    try { socket.onclose = null; socket.close(); } catch (e) { }
+  });
+}
+function scheduleOtherExchangeStream(id) {
+  if (id === activeExchangeId() || allExchangeSocketTimers[id]) return;
+  const attempt = (allExchangeSocketRetries[id] || 0) + 1;
+  allExchangeSocketRetries[id] = attempt;
+  const delay = Math.min(30000, 1000 * Math.pow(2, Math.min(attempt, 5)));
+  allExchangeSocketTimers[id] = setTimeout(() => { delete allExchangeSocketTimers[id]; openOtherExchangeStream(id); }, delay);
+}
+function openOtherExchangeStream(id) {
+  if (id === activeExchangeId()) return;
+  const ex = EX[id];
+  const syms = WATCHLIST.map((s) => ex.nsym(s));
+  let socket;
+  try { socket = new WebSocket(ex.wsUrl(syms)); } catch (e) { scheduleOtherExchangeStream(id); return; }
+  allExchangeSockets[id] = socket;
+  socket.onopen = () => {
+    if (allExchangeSockets[id] !== socket) return;
+    allExchangeSocketRetries[id] = 0;
+    if (ex.wsOpen) { try { ex.wsOpen(socket, syms); } catch (e) { } }
+  };
+  socket.onmessage = (ev) => {
+    if (allExchangeSockets[id] !== socket) return;
+    const raw = String(ev.data);
+    let message;
+    try { message = JSON.parse(raw); } catch (e) { if (respondToExchangePing(socket, raw, null)) return; return; }
+    if (respondToExchangePing(socket, raw, message)) return;
+    const quote = ex.wsParse(message);
+    if (!quote) return;
+    markExchangeStreamLive(id);
+    publishTicker(quote[0], { ...quote[1], source: id });
+  };
+  socket.onerror = () => { };
+  socket.onclose = () => {
+    if (allExchangeSockets[id] === socket) delete allExchangeSockets[id];
+    scheduleOtherExchangeStream(id);
+  };
+}
+function startOtherExchangeStreams() {
+  closeOtherExchangeStreams();
+  EX_IDS.filter((id) => id !== activeExchangeId()).forEach((id, index) => {
+    allExchangeSocketTimers[id] = setTimeout(() => { delete allExchangeSocketTimers[id]; openOtherExchangeStream(id); }, index * 250);
+  });
+}
 function startStream() {
   closeStream();
-  if (state.dataMode !== "live") { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } return; }
+  startOtherExchangeStreams();
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   const streamSource = activeExchangeId(state.sym);
   const ex = EX[streamSource] || exNow();
   const syms = WATCHLIST.map((s) => ex.nsym(s));
-  try {
-    ws = new WebSocket(ex.wsUrl(syms));
-  } catch (e) { ws = null; }
+  try { ws = new WebSocket(ex.wsUrl(syms)); } catch (e) { ws = null; }
   if (!ws) { startPolling(); return; }
   ws.onopen = () => {
     wsTries = 0;
@@ -2675,15 +2742,16 @@ function startStream() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   };
   ws.onmessage = (ev) => {
-    let m = null;
-    try { m = JSON.parse(ev.data); } catch (e) { return; }
-    const r = ex.wsParse(m);
-    if (r) publishTicker(r[0], { ...r[1], source: streamSource });
+    const raw = String(ev.data);
+    let message;
+    try { message = JSON.parse(raw); } catch (e) { if (respondToExchangePing(ws, raw, null)) return; return; }
+    if (respondToExchangePing(ws, raw, message)) return;
+    const quote = ex.wsParse(message);
+    if (quote) { markExchangeStreamLive(streamSource); publishTicker(quote[0], { ...quote[1], source: streamSource }); }
   };
   ws.onerror = () => { };
   ws.onclose = () => {
     ws = null;
-    if (state.dataMode !== "live") return;
     wsTries++;
     if (wsTries <= 5) {
       const delay = Math.min(30000, 1500 * Math.pow(2, wsTries));
@@ -2698,6 +2766,7 @@ function startStream() {
 }
 function closeStream() {
   if (wsTimer) { clearTimeout(wsTimer); wsTimer = null; }
+  closeOtherExchangeStreams();
   if (ws) { try { ws.onclose = null; ws.close(); } catch (e) { } ws = null; }
 }
 function startPolling() {
@@ -2718,7 +2787,7 @@ function startTimers() {
     if (document.hidden || !["signals", "trade"].includes(state.tab)) return;
     if (state.dataMode === "live") {
       const current = state.tickers[state.sym];
-      if (!signalTickerPollBusy && now() - signalTickerPollAt >= 900 && (!current || now() - Number(current.ts || 0) >= 900)) {
+      if (!signalTickerPollBusy && now() - signalTickerPollAt >= 5000 && (!current || now() - Number(current.ts || 0) >= 5000)) {
         signalTickerPollBusy = true;
         signalTickerPollAt = now();
         try {
@@ -6361,8 +6430,13 @@ function paintNet() {
       if (st && st.marketFeeds) ["binance", "bybit", "okx"].forEach((id) => {
         const feed = st.marketFeeds[id];
         const name = id === "okx" ? "OKX" : id[0].toUpperCase() + id.slice(1);
-        const fresh = feed && feed.ok && nowMs() - Number(feed.at || 0) <= 20000;
-        rows.push([name + " market", fresh ? `LIVE · ${feed.count} pairs · ${Math.round((nowMs() - feed.at) / 1000)}s` : `OFFLINE · ${feed && feed.error || "not refreshed"}`]);
+        const wsAgeMs = feed && feed.wsAt ? nowMs() - Number(feed.wsAt) : Infinity;
+        const restAgeMs = feed && feed.at ? nowMs() - Number(feed.at) : Infinity;
+        const wsFresh = wsAgeMs <= 20000, restFresh = !!(feed && feed.ok && restAgeMs <= 20000);
+        const fresh = wsFresh || restFresh;
+        const ageMs = wsFresh ? wsAgeMs : restAgeMs;
+        const transport = wsFresh ? "WS" : "REST";
+        rows.push([name + " market", fresh ? `LIVE ${transport} · ${feed.count} pairs · ${Math.round(ageMs / 1000)}s` : `OFFLINE · ${feed && feed.error || "not refreshed"}`]);
       });
   box.innerHTML = rows.map((s) => '<div class="sm-stat"><b>' + esc2(s[1]) + '</b><span>' + s[0] + '</span></div>').join("");
   $id("smProbes").innerHTML = S.net.hosts.map((x) => {

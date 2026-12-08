@@ -25,11 +25,11 @@ test('fresh live app uses a distinct Android package and clear startup identity'
   assert.match(androidSetup, /package \$\{appId\}/);
   assert.match(androidSetup, /applicationId.*\$\{appId\}/);
   assert.match(app, /CryptoAI PRO Live · com\.cryptoai\.pro\.live/);
-  assert.match(bridge, /android-secure-bridge-2\.0-live-app/);
+  assert.match(bridge, /android-secure-bridge-2\.1-live-ws/);
 });
 
 test('APK startup invalidates cached web shells and uses increasing Android version codes', () => {
-  assert.match(serviceWorker, /cryptoai-shell-v20/);
+  assert.match(serviceWorker, /cryptoai-shell-v21/);
   assert.match(androidSetup, /ANDROID_VERSION_CODE/);
   assert.match(androidSetup, /versionCode \$\{requestedVersionCode\}/);
   assert.match(workflow, /ANDROID_VERSION_CODE: \$\{\{ github\.run_number \}\}/);
@@ -88,6 +88,11 @@ test('markets collect live snapshots from every exchange and expose per-provider
   assert.match(app, /id="exchangeQuotes"/);
   assert.match(app, /Live quotes · all exchanges/);
   assert.match(app, /allExchangeRefreshAt >= 15000/);
+  assert.match(app, /function startOtherExchangeStreams\(\)/);
+  assert.match(app, /EX_IDS\.filter\(\(id\) => id !== activeExchangeId\(\)\)/);
+  assert.match(app, /markExchangeStreamLive\(id\)/);
+  assert.match(app, /respondToExchangePing\(socket, raw, message\)/);
+  assert.match(app, /LIVE \$\{transport\}/);
   assert.match(app, /\[T\("net\.market"\), marketStatus\]/);
 });
 
@@ -184,7 +189,7 @@ test('signal screen refreshes selected candles on live data and labels freshness
   assert.match(app, /state\.tab === "signals" \? 15000 : 45000/);
   assert.match(app, /signalPaintTimer = setInterval\(async/);
   assert.match(app, /\}, 1000\);\n  tickTimer = setInterval/);
-  assert.match(app, /signalTickerPollAt >= 900/);
+  assert.match(app, /signalTickerPollAt >= 5000/);
   assert.match(app, /patchLiveSignalCandle\(sym, tk\)/);
   assert.match(app, /refreshSignalCandles\(true\)/);
   assert.match(app, /function refreshSignalCandles/);
@@ -200,7 +205,7 @@ test('market trades fetch a fresh selected-exchange quote and refuse stale/demo 
   assert.match(app, /getFreshTickerForOrder\(state\.sym, 0, true\)/);
   assert.match(app, /state\.dataSource} · LIVE/);
   assert.match(app, /Price moved more than 0\.25% since confirmation/);
-  assert.match(app, /signalTickerPollAt >= 900/);
+  assert.match(app, /signalTickerPollAt >= 5000/);
 });
 
 test('position cards never substitute entry as the current quote and display source/freshness', () => {
