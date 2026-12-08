@@ -61,7 +61,23 @@ jobs:
         run: npm run android:add
 
       - name: Build debug APK
-        run: npm run android:debug
+        shell: bash
+        run: |
+          set +e
+          (npm run cap:sync && cd android && ./gradlew assembleDebug --stacktrace) 2>&1 | tee android-build.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            echo "Gradle build failed with exit code $rc"
+            grep -E '(^e: |^FAILURE:|What went wrong:|Execution failed|Could not resolve|Could not find|Caused by:| error:)' android-build.log | tail -35 | while IFS= read -r line; do
+              safe=${line//'%'/'%25'}
+              safe=${safe//$'\r'/'%0D'}
+              safe=${safe//$'\n'/'%0A'}
+              echo "::error title=Android build detail::$safe"
+            done
+            tail -n 45 android-build.log
+            exit "$rc"
+          fi
+          tail -n 12 android-build.log
 
       - name: Verify APK contents and calculate checksum
         id: verify
