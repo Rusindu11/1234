@@ -317,6 +317,7 @@ nav .nb{position:absolute;top:4px;right:calc(50% - 22px);min-width:15px;height:1
         <button class="chip" data-tf="1d">1d</button>
       </div>
       <div class="chart-stats" id="chartStats"></div>
+      <div class="card" id="exchangeQuotesCard"><h3>Live quotes · all exchanges</h3><div class="grid3" id="exchangeQuotes"></div></div>
       <div class="canvas-wrap">
         <canvas id="chart"></canvas>
         <canvas id="rsiChart"></canvas>
@@ -2106,7 +2107,9 @@ const state = {
   tf: "5m",
   sort: "vol",
   search: "",
-  tickers: {},              // sym -> {last, chg, high, low, vol, ts}
+  tickers: {},              // sym -> preferred live quote with its exchange source
+  marketQuotes: { binance: {}, bybit: {}, okx: {} }, // fresh quote snapshots by exchange
+  marketFeeds: {},           // per-exchange live REST status and last successful update
   klines: [],               // current chart candles
   klinesCache: {},          // "sym|tf" -> {at, candles}
   researchCache: {},         // symbol -> recent order-book/trade-flow report
@@ -2310,11 +2313,22 @@ const EX = {
 };
 const EX_IDS = Object.keys(EX);
 const exNow = () => EX[state.settings.exchange] || EX.binance;
-const activeExchangeId = () => EX_IDS.find((id) => EX[id].label === state.dataSource) || state.settings.exchange;
-const activeEx = () => EX[activeExchangeId()] || exNow();
-function liveTickerFor(sym, maxAgeMs = 15000) {
+const activeExchangeId = (sym = state.sym) => {
+  const source = state.tickers[sym] && state.tickers[sym].source;
+  return EX[source] ? source : state.settings.exchange;
+};
+const activeEx = (sym = state.sym) => EX[activeExchangeId(sym)] || exNow();
+function liveTickerFor(sym, maxAgeMs = 20000) {
   const ticker = state.tickers[sym];
   return state.dataMode === "live" && ticker && Number(ticker.last) > 0 && now() - Number(ticker.ts || 0) <= maxAgeMs ? ticker : null;
+}
+function liveExchangeQuote(exchangeId, sym = state.sym, maxAgeMs = 20000) {
+  const ticker = state.marketQuotes[exchangeId] && state.marketQuotes[exchangeId][sym];
+  return state.dataMode === "live" && ticker && Number(ticker.last) > 0 && now() - Number(ticker.ts || 0) <= maxAgeMs ? ticker : null;
+}
+function syncDataSource(sym = state.sym) {
+  const id = activeExchangeId(sym);
+  state.dataSource = state.tickers[sym] && EX[id] ? EX[id].label : "—";
 }
 async function getFreshTickerForOrder(sym, maxAgeMs, force) {
   const ex = exNow(), maxAge = Math.max(0, Number(maxAgeMs) || 0);
@@ -2351,16 +2365,7 @@ async function getFreshTickerForOrder(sym, maxAgeMs, force) {
 
 /* --------------------------------------------------------------- http layer */
 async function httpGet(url, headers) {
-  let bridgeError = null;
-  if (B) {
-    try {
-      const r = B.httpGet(url, JSON.stringify(headers || {}));
-      return checkBridgeReply(r, url);
-    } catch (error) {
-      bridgeError = error;
-      console.warn("native market request failed; trying WebView fetch", url, error);
-    }
-  }
+  let webError = null;
   const controller = typeof AbortController === "function" ? new AbortController() : null;
   const timeout = controller ? setTimeout(() => controller.abort(), 10000) : null;
   try {
@@ -2368,9 +2373,18 @@ async function httpGet(url, headers) {
     if (!res.ok) throw new Error("HTTP " + res.status);
     return await res.text();
   } catch (error) {
-    const webError = String(error && error.message || error);
-    throw new Error(bridgeError ? "Android bridge: " + String(bridgeError.message || bridgeError).slice(0, 100) + " · WebView: " + webError : webError);
+    webError = error;
+    console.warn("WebView market request failed; trying Android network bridge", url, error);
   } finally { if (timeout) clearTimeout(timeout); }
+  if (B) {
+    try {
+      const r = B.httpGet(url, JSON.stringify(headers || {}));
+      return checkBridgeReply(r, url);
+    } catch (bridgeError) {
+      throw new Error("WebView: " + String(webError && webError.message || webError).slice(0, 100) + " · Android bridge: " + String(bridgeError && bridgeError.message || bridgeError).slice(0, 100));
+    }
+  }
+  throw new Error(String(webError && webError.message || webError));
 }
 async function httpPost(url, body, headers) {
   const h = Object.assign({ "Content-Type": "application/json" }, headers || {});
@@ -2522,22 +2536,43 @@ function checkBridgeReply(r, url) {
 /* ------------------------------------------------------------------ loading */
 let ws = null, wsTries = 0, wsTimer = null, pollTimer = null, tickTimer = null, signalPaintTimer = null;
 let signalTickerPollBusy = false, signalTickerPollAt = 0, liveRetryAt = 0, liveRetryBusy = false;
+let allExchangeRefreshAt = 0, allExchangeRefreshBusy = false;
 
 async function fetchTickersSmart() {
-  const order = [state.settings.exchange].concat(EX_IDS.filter((e) => e !== state.settings.exchange));
+  const preferred = [state.settings.exchange, ...EX_IDS.filter((id) => id !== state.settings.exchange)];
+  const results = await Promise.allSettled(EX_IDS.map((id) => EX[id].fetchTickers(WATCHLIST)));
   const failures = [];
-  for (const id of order) {
-    try {
-      const map = await EX[id].fetchTickers(WATCHLIST);
-      const validMap = Object.fromEntries(Object.entries(map || {}).filter(([, ticker]) => Number(ticker && ticker.last) > 0 && Number.isFinite(Number(ticker.last))));
-      if (Object.keys(validMap).length) {
-        state.tickers = validMap;
-        state.dataMode = "live"; state.dataSource = EX[id].label; state.dataError = "";
-        if (id !== state.settings.exchange) logLine("data: " + EX[id].label + " (live fallback)", "warn");
-        return true;
-      }
-      failures.push(EX[id].label + ": empty/invalid quote response");
-    } catch (e) { failures.push(EX[id].label + ": " + String(e && e.message || e).slice(0, 100)); }
+  let anyQuotes = false;
+  results.forEach((result, index) => {
+    const id = EX_IDS[index];
+    if (result.status === "fulfilled") {
+      const validMap = Object.fromEntries(Object.entries(result.value || {})
+        .filter(([, ticker]) => Number(ticker && ticker.last) > 0 && Number.isFinite(Number(ticker.last)))
+        .map(([sym, ticker]) => [sym, { ...ticker, source: id, ts: Number(ticker.ts) || now() }]));
+      state.marketQuotes[id] = validMap;
+      state.marketFeeds[id] = { ok: Object.keys(validMap).length > 0, count: Object.keys(validMap).length, at: now(), error: Object.keys(validMap).length ? "" : "empty/invalid quote response" };
+      if (Object.keys(validMap).length) anyQuotes = true;
+      else failures.push(EX[id].label + ": empty/invalid quote response");
+    } else {
+      const reason = String(result.reason && result.reason.message || result.reason || "request failed").slice(0, 100);
+      state.marketQuotes[id] = {};
+      state.marketFeeds[id] = { ok: false, count: 0, at: now(), error: reason };
+      failures.push(EX[id].label + ": " + reason);
+    }
+  });
+  const merged = {};
+  WATCHLIST.forEach((sym) => {
+    for (const id of preferred) {
+      const quote = state.marketQuotes[id] && state.marketQuotes[id][sym];
+      if (quote) { merged[sym] = quote; break; }
+    }
+  });
+  state.tickers = merged;
+  if (anyQuotes) {
+    state.dataMode = "live";
+    state.dataError = failures.join(" · ").slice(0, 240);
+    syncDataSource(state.sym);
+    return true;
   }
   state.dataError = failures.join(" · ").slice(0, 240) || "No exchange returned a valid quote.";
   console.warn("all live ticker feeds failed", state.dataError);
@@ -2589,18 +2624,22 @@ function patchLiveSignalCandle(sym, ticker) {
 }
 
 function publishTicker(sym, tk) {
-  patchLiveSignalCandle(sym, tk);
+  const source = EX[tk && tk.source] ? tk.source : activeExchangeId(sym);
+  tk = { ...tk, source, ts: Number(tk && tk.ts) || now() };
+  (state.marketQuotes[source] || (state.marketQuotes[source] = {}))[sym] = tk;
   const prev = state.tickers[sym];
-  state.tickers[sym] = tk;
-  if (sym === state.sym) paintChartHeader();
+  const preferred = source === state.settings.exchange;
+  const useAsPrimary = !prev || prev.source === source || preferred || now() - Number(prev.ts || 0) > 20000;
+  if (useAsPrimary) state.tickers[sym] = tk;
+  if (useAsPrimary) patchLiveSignalCandle(sym, tk);
+  if (sym === state.sym && useAsPrimary) { syncDataSource(sym); paintChartHeader(); setConn("live"); }
   const row = document.querySelector('[data-mrow="' + sym + '"]');
   if (row) paintRow(row, sym);
   if (state.tab === "trade" && (!prev || now() - (prev.painted || 0) > 900)) {
     tk.painted = now();
     paintPositions(); paintHistory(); paintStats(); updateOrderEst(); paintBalancesThrottled();
   }
-  checkAlerts(sym, tk.last);
-  onPrice(sym, tk.last);
+  if (useAsPrimary) { checkAlerts(sym, tk.last); onPrice(sym, tk.last); }
 }
 
 async function startData() {
@@ -2622,7 +2661,8 @@ function startStream() {
   closeStream();
   if (state.dataMode !== "live") { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } return; }
   if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-  const ex = activeEx();
+  const streamSource = activeExchangeId(state.sym);
+  const ex = EX[streamSource] || exNow();
   const syms = WATCHLIST.map((s) => ex.nsym(s));
   try {
     ws = new WebSocket(ex.wsUrl(syms));
@@ -2638,7 +2678,7 @@ function startStream() {
     let m = null;
     try { m = JSON.parse(ev.data); } catch (e) { return; }
     const r = ex.wsParse(m);
-    if (r) publishTicker(r[0], r[1]);
+    if (r) publishTicker(r[0], { ...r[1], source: streamSource });
   };
   ws.onerror = () => { };
   ws.onclose = () => {
@@ -2665,9 +2705,9 @@ function startPolling() {
   pollTimer = setInterval(async () => {
     if (document.hidden) return;
     try {
-      const ex = activeEx();
+      const source = activeExchangeId(state.sym), ex = EX[source] || exNow();
       const map = await ex.fetchTickers(WATCHLIST);
-      Object.keys(map).forEach((s) => publishTicker(s, map[s]));
+      Object.keys(map).forEach((s) => publishTicker(s, { ...map[s], source }));
     } catch (e) { }
   }, 7000);
 }
@@ -2704,6 +2744,18 @@ function startTimers() {
         } else setConn("off");
       } catch (_) { /* remain offline with prices hidden; retry later */ }
       finally { liveRetryBusy = false; }
+    }
+    if (state.dataMode === "live" && !allExchangeRefreshBusy && now() - allExchangeRefreshAt >= 15000) {
+      allExchangeRefreshAt = now(); allExchangeRefreshBusy = true;
+      try {
+        if (await fetchTickersSmart()) {
+          setConn("live"); renderAll();
+          if (state.tab === "chart") renderChart();
+        } else {
+          state.dataMode = "off"; state.dataSource = "—"; state.tickers = {}; state.klines = []; state.klinesCache = {};
+          setConn("off"); startStream(); renderAll(); renderChart();
+        }
+      } finally { allExchangeRefreshBusy = false; }
     }
     // Keep the visible chart and signal candles in step with the selected live market.
     if (state.dataMode === "live" && (state.tab === "chart" || state.tab === "signals")) {
@@ -2856,7 +2908,7 @@ function paintMarkets() {
     row.dataset.mrow = s;
     row.innerHTML = `
       <button class="star ${state.favs.indexOf(s) >= 0 ? "on" : ""}" data-fav="${s}">★</button>
-      <div class="sym"><b>${esc(s.replace("USDT", "/USDT"))}</b><span>${esc(s.slice(0, 1))} · ${state.dataSource}</span></div>
+      <div class="sym"><b>${esc(s.replace("USDT", "/USDT"))}</b><span>${esc((liveTickerFor(s) && EX[liveTickerFor(s).source] && EX[liveTickerFor(s).source].label) || "No live quote")}</span></div>
       <canvas width="104" height="52" data-spark="${s}"></canvas>
       <div class="px mono" data-px="${s}">—</div>
       <div class="chg" data-chg="${s}">—</div>`;
@@ -2931,6 +2983,7 @@ function paintTickerStrip() {
  * ========================================================================== */
 function paintChartHeader() {
   if (BGQ) return; /* 24/7 bg engine — skip UI */
+  syncDataSource(state.sym);
   const tk = liveTickerFor(state.sym) || {};
   $("symName").textContent = state.sym.replace("USDT", "/USDT");
   const b = $("chgBadge");
@@ -2945,7 +2998,19 @@ function paintChartHeader() {
     ["24h vol", tk.vol ? (tk.vol / 1e6).toFixed(2) + "M" : "—"],
     ["24h chg", `<span class="${(tk.chg || 0) >= 0 ? "up" : "dn"}">${fmtPct(tk.chg || 0)}</span>`],
   ].map(([k, v]) => `<span>${k} <b>${v}</b></span>`).join("");
+  paintExchangeQuotes();
   if (state.tab === "trade") { $("ordSym").textContent = state.sym.replace("USDT", "/USDT"); $("ordLast").textContent = fmtPrice(tk.last); updateOrderEst(); }
+}
+
+function paintExchangeQuotes() {
+  const box = $("exchangeQuotes");
+  if (!box) return;
+  box.innerHTML = EX_IDS.map((id) => {
+    const quote = liveExchangeQuote(id, state.sym);
+    const feed = state.marketFeeds[id];
+    const detail = quote ? `LIVE · ${ago(quote.ts)}` : feed && feed.error ? String(feed.error).slice(0, 28) : "waiting";
+    return `<div class="small"><b>${esc(EX[id].label)}</b><br><span class="mono">${fmtPrice(quote && quote.last)}</span><div class="tiny dim">${esc(detail)}</div></div>`;
+  }).join("");
 }
 
 function candWidth(canvasW, n) {
@@ -6292,7 +6357,13 @@ function paintNet() {
         [T("net.market"), marketStatus],
         [T("net.src"), st ? String(st.dataSource || st.dataMode || "—") : "—"],
         [T("net.reqs"), S.net.total + " · " + S.net.fail + " " + T("net.fail")],
-  ];
+      ];
+      if (st && st.marketFeeds) ["binance", "bybit", "okx"].forEach((id) => {
+        const feed = st.marketFeeds[id];
+        const name = id === "okx" ? "OKX" : id[0].toUpperCase() + id.slice(1);
+        const fresh = feed && feed.ok && nowMs() - Number(feed.at || 0) <= 20000;
+        rows.push([name + " market", fresh ? `LIVE · ${feed.count} pairs · ${Math.round((nowMs() - feed.at) / 1000)}s` : `OFFLINE · ${feed && feed.error || "not refreshed"}`]);
+      });
   box.innerHTML = rows.map((s) => '<div class="sm-stat"><b>' + esc2(s[1]) + '</b><span>' + s[0] + '</span></div>').join("");
   $id("smProbes").innerHTML = S.net.hosts.map((x) => {
     const cls = x.ok === true ? "sm-ok" : x.ok === false ? "sm-bad" : "sm-mid";

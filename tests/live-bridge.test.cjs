@@ -42,13 +42,25 @@ test('market data is live-only: no synthetic fallback, retries while offline, an
   assert.match(timers, /await fetchTickersSmart\(\)/);
   assert.match(timers, /state\.dataMode = "off"; state\.dataSource = "—"; state\.tickers = \{\}/);
   assert.match(app, /Live exchange unavailable — prices are hidden, not simulated/);
-  assert.match(app, /function liveTickerFor\(sym, maxAgeMs = 15000\)/);
-  assert.match(app, /failures\.push\(EX\[id\]\.label \+ ": " \+ String\(e/);
+  assert.match(app, /function liveTickerFor\(sym, maxAgeMs = 20000\)/);
+  assert.match(app, /failures\.push\(EX\[id\]\.label \+ ": " \+ reason/);
   assert.match(app, /note\.textContent = t\("offline.note"\) \+ \(state\.dataError/);
-  assert.match(app, /native market request failed; trying WebView fetch/);
+  assert.match(app, /WebView market request failed; trying Android network bridge/);
   assert.match(app, /\[T\("net.market"\), marketStatus\]/);
   assert.match(app, /if \(v == null \|\| String\(v\)\.trim\(\) === ""\) return "—"/);
   assert.match(app, /now\(\) - Number\(tk\.ts \|\| 0\) > 15000/);
+});
+
+test('markets collect live snapshots from every exchange and expose per-provider quotes/status', () => {
+  const fetchers = app.slice(app.indexOf('async function fetchTickersSmart()'), app.indexOf('async function fetchKlinesSmart'));
+  assert.match(fetchers, /Promise\.allSettled\(EX_IDS\.map\(\(id\) => EX\[id\]\.fetchTickers\(WATCHLIST\)\)\)/);
+  assert.match(fetchers, /state\.marketQuotes\[id\] = validMap/);
+  assert.match(fetchers, /state\.marketFeeds\[id\] =/);
+  assert.match(app, /function liveExchangeQuote\(exchangeId, sym = state\.sym, maxAgeMs = 20000\)/);
+  assert.match(app, /id="exchangeQuotes"/);
+  assert.match(app, /Live quotes · all exchanges/);
+  assert.match(app, /allExchangeRefreshAt >= 15000/);
+  assert.match(app, /\[T\("net\.market"\), marketStatus\]/);
 });
 
 test('exchange key entry is visible before keys are saved in the native app', () => {
