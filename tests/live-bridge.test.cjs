@@ -45,6 +45,9 @@ test('market data is live-only: no synthetic fallback, retries while offline, an
   assert.match(app, /function liveTickerFor\(sym, maxAgeMs = 15000\)/);
   assert.match(app, /failures\.push\(EX\[id\]\.label \+ ": " \+ String\(e/);
   assert.match(app, /note\.textContent = t\("offline.note"\) \+ \(state\.dataError/);
+  assert.match(app, /native market request failed; trying WebView fetch/);
+  assert.match(app, /\[T\("net.market"\), marketStatus\]/);
+  assert.match(app, /if \(v == null \|\| String\(v\)\.trim\(\) === ""\) return "—"/);
   assert.match(app, /now\(\) - Number\(tk\.ts \|\| 0\) > 15000/);
 });
 

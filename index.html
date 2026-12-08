@@ -1757,6 +1757,7 @@ const dayKey = (d) => new Date(d || now()).toISOString().slice(0, 10);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function fmtPrice(v) {
+  if (v == null || String(v).trim() === "") return "—";
   v = Number(v);
   if (!isFinite(v)) return "—";
   const a = Math.abs(v);
@@ -2350,13 +2351,26 @@ async function getFreshTickerForOrder(sym, maxAgeMs, force) {
 
 /* --------------------------------------------------------------- http layer */
 async function httpGet(url, headers) {
+  let bridgeError = null;
   if (B) {
-    const r = B.httpGet(url, JSON.stringify(headers || {}));
-    return checkBridgeReply(r, url);
+    try {
+      const r = B.httpGet(url, JSON.stringify(headers || {}));
+      return checkBridgeReply(r, url);
+    } catch (error) {
+      bridgeError = error;
+      console.warn("native market request failed; trying WebView fetch", url, error);
+    }
   }
-  const res = await fetch(url, { headers: headers || {} });
-  if (!res.ok) throw new Error("HTTP " + res.status);
-  return await res.text();
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), 10000) : null;
+  try {
+    const res = await fetch(url, { headers: headers || {}, cache: "no-store", ...(controller ? { signal: controller.signal } : {}) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return await res.text();
+  } catch (error) {
+    const webError = String(error && error.message || error);
+    throw new Error(bridgeError ? "Android bridge: " + String(bridgeError.message || bridgeError).slice(0, 100) + " · WebView: " + webError : webError);
+  } finally { if (timeout) clearTimeout(timeout); }
 }
 async function httpPost(url, body, headers) {
   const h = Object.assign({ "Content-Type": "application/json" }, headers || {});
@@ -5552,7 +5566,7 @@ Object.assign(STR.en, {
   "a.mode.live": "live exchange data", "a.mode.off": "offline · prices hidden",
   "a.store.dev": "Android secure bridge", "a.store.web": "browser localStorage only",
   "mod.net": "📡 Network Management", "mod.net.d": "Exchange latency probes + request log — හැමදාම real.",
-  "net.conn": "Connection", "net.ws": "Stream", "net.src": "Data source", "net.reqs": "Requests",
+  "net.conn": "Connection", "net.ws": "Stream", "net.src": "Data source", "net.market": "Market feed", "net.reqs": "Requests",
   "net.ping": "⚡ Probe now", "net.host": "Exchange", "net.ms": "Latency", "net.last": "Last",
   "net.rlog": "Recent requests", "net.total": "total", "net.fail": "failed",
   "u.min": "min", "u.off": "off", "u.never": "—",
@@ -5596,7 +5610,7 @@ Object.assign(STR.si, {
   "a.mode.live": "live exchange data", "a.mode.off": "නොබැඳි · මිල සඟවා ඇත",
   "a.store.dev": "Android secure bridge", "a.store.web": "browser localStorage විතරයි",
   "mod.net": "📡 ජාල කළමනාකරණය", "mod.net.d": "Exchange latency probes + request log — හැම එකක්ම real.",
-  "net.conn": "සම්බන්ධතාව", "net.ws": "Stream", "net.src": "Data source", "net.reqs": "Requests",
+  "net.conn": "සම්බන්ධතාව", "net.ws": "Stream", "net.src": "Data source", "net.market": "Market feed", "net.reqs": "Requests",
   "net.ping": "⚡ දැන්ම පරීක්ෂා", "net.host": "Exchange", "net.ms": "ප්‍රමාදය", "net.last": "අවසන්",
   "net.rlog": "මෑත requests", "net.total": "මුළු", "net.fail": "අසාර්ථක",
   "u.min": "විනාඩි", "u.off": "නෑ", "u.never": "—",
@@ -6271,11 +6285,13 @@ function paintSec() {
 
 function paintNet() {
   const box = $id("smNetStats"); if (!box) return;
-  const st = app.state;
-  const rows = [
-    [T("net.conn"), (S.net.online ? "🟢 online" : "🔴 offline") + " · " + S.dev.netType],
-    [T("net.src"), st ? String(st.dataSource || st.dataMode || "—") : "—"],
-    [T("net.reqs"), S.net.total + " · " + S.net.fail + " " + T("net.fail")],
+      const st = app.state;
+      const marketStatus = !st ? "—" : st.dataMode === "live" ? `${st.dataSource} · LIVE` : `${st.dataMode || "offline"}${st.dataError ? " · " + st.dataError : " · waiting for exchange"}`;
+      const rows = [
+        [T("net.conn"), (S.net.online ? "🟢 online" : "🔴 offline") + " · " + S.dev.netType],
+        [T("net.market"), marketStatus],
+        [T("net.src"), st ? String(st.dataSource || st.dataMode || "—") : "—"],
+        [T("net.reqs"), S.net.total + " · " + S.net.fail + " " + T("net.fail")],
   ];
   box.innerHTML = rows.map((s) => '<div class="sm-stat"><b>' + esc2(s[1]) + '</b><span>' + s[0] + '</span></div>').join("");
   $id("smProbes").innerHTML = S.net.hosts.map((x) => {
