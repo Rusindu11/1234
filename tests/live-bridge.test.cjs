@@ -15,6 +15,14 @@ test('Android bridge stores exchange credentials with an Android Keystore AES-GC
   assert.match(androidSetup, /android:allowBackup="false"/);
 });
 
+test('public market-data GETs tolerate Android WebView origins but remain HTTPS exchange-allowlisted', () => {
+  const publicGet = bridge.slice(bridge.indexOf('@JavascriptInterface public String httpGet'), bridge.indexOf('@JavascriptInterface public String httpPost'));
+  assert.match(publicGet, /publicRequest\("GET", address/);
+  assert.doesNotMatch(publicGet, /isTrustedAppPage\(\)/);
+  assert.match(bridge, /isAllowedHost\(url\.getHost\(\), method\.equals\("GET"\)\)/);
+  for (const host of ['h.equals("api.binance.com")', 'h.equals("api.bybit.com")', 'h.equals("www.okx.com")']) assert.ok(bridge.includes(host));
+});
+
 test('signed trading endpoints are explicitly restricted to spot balance/order operations', () => {
   for (const route of ['/api/v3/account', '/api/v3/openOrders', '/api/v3/order', '/v5/account/wallet-balance', '/v5/order/realtime', '/v5/order/create', '/v5/order/cancel']) {
     assert.ok(bridge.includes(route), `missing expected spot route ${route}`);

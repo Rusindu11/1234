@@ -108,7 +108,9 @@ public final class SecureTradingBridge {
     @JavascriptInterface public void exitApp() { activity.runOnUiThread(activity::finish); }
 
     @JavascriptInterface public String httpGet(String address, String headersJson) {
-        if (!isTrustedAppPage()) return error("Network bridge is available only to the installed app");
+        // Public GETs are restricted to the exchange allowlist below. Do not
+        // require a particular Capacitor origin here: Android WebView versions
+        // can expose localhost under different schemes and reject this harmless GET.
         return publicRequest("GET", address, "", headersJson);
     }
 
