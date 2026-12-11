@@ -131,18 +131,25 @@ def main() -> None:
     cfg = GPTConfig(vocab_size=tok.vocab_size, block_size=block_size,
                     n_layer=n_layer, n_head=n_head, n_embd=n_embd,
                     dropout=args.dropout)
-    model = GPT(cfg)
-    opt = AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
-
     start_step = 0
     history = {"steps": [], "train_loss": [], "val_loss": [], "lr": [], "elapsed": []}
+    opt_state = None
     if args.resume and os.path.exists(args.out):
+        # NOTE: the optimiser must be built *after* the checkpoint is loaded.
+        # Building it from GPT(cfg) first would leave it holding the freshly
+        # initialised (random) parameter tensors, so every later step() would
+        # update orphaned arrays and the loaded model would never learn.
         model, extra = GPT.load(args.out)
         start_step = int(extra.get("step", 0))
-        if "opt" in extra and extra["opt"]:
-            opt.load_state_dict({k: np.array(v) for k, v in extra["opt"].items()})
+        opt_state = extra.get("opt") or None
         history = extra.get("history", history)
         print(f"resumed from {args.out} at step {start_step}")
+    else:
+        model = GPT(cfg)
+
+    opt = AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
+    if opt_state:
+        opt.load_state_dict({k: np.array(v) for k, v in opt_state.items()})
 
     n_params = model.count_parameters()
     print(f"model: {n_layer}L {n_head}H {n_embd}d block={block_size} "
