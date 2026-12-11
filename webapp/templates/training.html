@@ -5,6 +5,17 @@
 <section class="hero compact">
   <p class="eyebrow">Training dashboard</p>
   <h1>Model එක ඉගෙන ගන්නා හැටි</h1>
+  <div class="model-switch compact" id="model-switch">
+    {% for m in models %}
+    <button class="model-chip {{ 'active' if m.key == active }} {{ 'unavailable' if not m.available }}"
+            data-model="{{ m.key }}" style="--chip-accent: {{ registry[m.key].accent }}">
+      <span class="chip-dot"></span>
+      <span class="chip-body"><b>{{ registry[m.key].label }}</b>
+        <small>{{ registry[m.key].subtitle }}</small></span>
+      <span class="chip-state">{% if m.available %}ready{% else %}training…{% endif %}</span>
+    </button>
+    {% endfor %}
+  </div>
   <p class="lede">
     හැම step එකකදීම model එක ඊළඟ byte එක අනුමාන කරනවා, වැරැද්ද මනිනවා
     (<span class="mono">cross-entropy</span>), ඊට පස්සේ backpropagation එකෙන්

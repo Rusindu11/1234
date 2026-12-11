@@ -11,6 +11,7 @@
   --accent: #8b5cf6;
   --accent-2: #22d3ee;
   --accent-3: #f472b6;
+  --model-accent: #8b5cf6;
   --ok: #34d399;
   --warn: #fbbf24;
   --radius: 18px;
@@ -144,6 +145,72 @@ main { max-width: 1180px; margin: 0 auto; padding: clamp(24px, 5vw, 56px) clamp(
 }
 .notice a { color: #fbbf24; }
 
+/* --------------------------------------------------------- model switcher */
+.model-switch {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px; margin-bottom: 18px;
+}
+.model-switch.compact { margin: 22px 0 8px; max-width: 720px; }
+.model-chip {
+  display: flex; align-items: center; gap: 12px; text-align: left;
+  padding: 14px 16px; border-radius: 14px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--panel);
+  transition: 0.18s ease; position: relative; overflow: hidden;
+}
+.model-chip:hover { transform: translateY(-1px); border-color: var(--line-bright); }
+.model-chip.active {
+  border-color: color-mix(in srgb, var(--chip-accent, var(--model-accent)) 70%, transparent);
+  background: color-mix(in srgb, var(--chip-accent, var(--model-accent)) 12%, transparent);
+  box-shadow: 0 12px 40px -24px var(--chip-accent, var(--model-accent));
+}
+.model-chip.unavailable { opacity: 0.55; }
+.chip-dot {
+  width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto;
+  background: var(--chip-accent, var(--muted));
+  box-shadow: 0 0 12px var(--chip-accent, transparent);
+}
+.model-chip.unavailable .chip-dot { animation: ping 2s infinite; }
+.chip-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.chip-body b { font-size: 0.94rem; }
+.chip-body small {
+  font-family: var(--sinhala); font-size: 0.74rem; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.chip-state {
+  margin-left: auto; font-family: var(--mono); font-size: 0.68rem;
+  text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
+  border: 1px solid var(--line); border-radius: 999px; padding: 3px 8px; flex: 0 0 auto;
+}
+.model-chip.active .chip-state { color: var(--chip-accent, var(--accent-2)); border-color: currentColor; }
+
+/* ------------------------------------------------------------ source grid */
+.sources-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px; margin: 16px 0 12px;
+}
+.src-card {
+  display: flex; flex-direction: column; gap: 3px; text-decoration: none;
+  padding: 12px 14px; border-radius: 12px; color: var(--text);
+  border: 1px solid var(--line); background: rgba(255, 255, 255, 0.02);
+  transition: 0.15s ease; min-width: 0;
+}
+.src-card:hover { border-color: var(--line-bright); background: rgba(255, 255, 255, 0.05); }
+.src-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.src-head b { font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.src-stars { font-family: var(--mono); font-size: 0.7rem; color: var(--warn); flex: 0 0 auto; }
+.src-owner { font-size: 0.72rem; color: var(--muted); }
+.src-meta {
+  display: flex; gap: 8px; font-family: var(--mono); font-size: 0.66rem; color: #7d7998;
+  margin-top: 4px; flex-wrap: wrap;
+}
+.src-lang { color: var(--accent-2); }
+.src-skeleton {
+  height: 74px; border-radius: 12px; border: 1px solid var(--line);
+  background: linear-gradient(90deg, rgba(255,255,255,0.03), rgba(255,255,255,0.07), rgba(255,255,255,0.03));
+  animation: shimmer 1.6s infinite;
+}
+@keyframes shimmer { 0%,100% { opacity: .55 } 50% { opacity: 1 } }
+
 /* ------------------------------------------------------------------- chat */
 .chat-card {
   border: 1px solid var(--line); border-radius: var(--radius);
@@ -208,7 +275,7 @@ button:hover { border-color: var(--line-bright); transform: translateY(-1px); }
 button:disabled { opacity: 0.5; cursor: progress; transform: none; }
 button.primary {
   border: none; color: #08080f; font-weight: 600;
-  background: linear-gradient(120deg, var(--accent-2), var(--accent) 55%, var(--accent-3));
+  background: linear-gradient(120deg, var(--accent-2), var(--model-accent) 55%, var(--accent-3));
   box-shadow: 0 12px 28px -12px rgba(139, 92, 246, 0.9);
 }
 button.ghost { background: transparent; }
@@ -224,7 +291,7 @@ button.ghost { background: transparent; }
   overflow: auto; white-space: pre-wrap; word-break: break-word;
   font-family: var(--mono); font-size: 0.92rem; line-height: 1.75;
   background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line);
-  border-left: 2px solid rgba(139, 92, 246, 0.6);
+  border-left: 2px solid var(--model-accent);
 }
 .output .prompt-text { color: #6f6a8c; }
 .output .gen-text { color: #f4f2ff; }

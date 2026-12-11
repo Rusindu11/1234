@@ -1,0 +1,785 @@
+{
+  "created": "2026-12-11T17:08:15Z",
+  "languages": [
+    "python",
+    "javascript",
+    "typescript",
+    "go",
+    "rust",
+    "java"
+  ],
+  "target_bytes": 14680064,
+  "corpus_bytes": 14712526,
+  "files": 60883,
+  "repos": 84,
+  "download_seconds": 52.4,
+  "license_policy": [
+    "0bsd",
+    "apache-2.0",
+    "bsd-2-clause",
+    "bsd-3-clause",
+    "cc0-1.0",
+    "isc",
+    "mit",
+    "mpl-2.0",
+    "unlicense"
+  ],
+  "sources": [
+    {
+      "repo": "router-for-me/CLIProxyAPI",
+      "language": "go",
+      "stars": 60485,
+      "license": "MIT",
+      "bytes": 51277908,
+      "files": 2758,
+      "url": "https://github.com/router-for-me/CLIProxyAPI"
+    },
+    {
+      "repo": "alibaba/nacos",
+      "language": "java",
+      "stars": 33568,
+      "license": "Apache-2.0",
+      "bytes": 33834356,
+      "files": 5394,
+      "url": "https://github.com/alibaba/nacos"
+    },
+    {
+      "repo": "google-gemini/gemini-cli",
+      "language": "typescript",
+      "stars": 109908,
+      "license": "Apache-2.0",
+      "bytes": 24237619,
+      "files": 2288,
+      "url": "https://github.com/google-gemini/gemini-cli"
+    },
+    {
+      "repo": "apache/dubbo",
+      "language": "java",
+      "stars": 41567,
+      "license": "Apache-2.0",
+      "bytes": 20429916,
+      "files": 4251,
+      "url": "https://github.com/apache/dubbo"
+    },
+    {
+      "repo": "affaan-m/ECC",
+      "language": "javascript",
+      "stars": 321228,
+      "license": "MIT",
+      "bytes": 18965464,
+      "files": 2099,
+      "url": "https://github.com/affaan-m/ECC"
+    },
+    {
+      "repo": "colbymchenry/codegraph",
+      "language": "typescript",
+      "stars": 80065,
+      "license": "MIT",
+      "bytes": 18765272,
+      "files": 1477,
+      "url": "https://github.com/colbymchenry/codegraph"
+    },
+    {
+      "repo": "ollama/ollama",
+      "language": "go",
+      "stars": 189944,
+      "license": "MIT",
+      "bytes": 16714197,
+      "files": 1308,
+      "url": "https://github.com/ollama/ollama"
+    },
+    {
+      "repo": "storytold/craft-anything",
+      "language": "rust",
+      "stars": 51725,
+      "license": "Apache-2.0",
+      "bytes": 15304967,
+      "files": 933,
+      "url": "https://github.com/storytold/craft-anything"
+    },
+    {
+      "repo": "yuliskov/SmartTube",
+      "language": "java",
+      "stars": 37114,
+      "license": "MIT",
+      "bytes": 15137915,
+      "files": 1640,
+      "url": "https://github.com/yuliskov/SmartTube"
+    },
+    {
+      "repo": "conductor-oss/conductor",
+      "language": "java",
+      "stars": 32576,
+      "license": "Apache-2.0",
+      "bytes": 14096611,
+      "files": 1731,
+      "url": "https://github.com/conductor-oss/conductor"
+    },
+    {
+      "repo": "shadcn-ui/ui",
+      "language": "typescript",
+      "stars": 130499,
+      "license": "MIT",
+      "bytes": 13152592,
+      "files": 3086,
+      "url": "https://github.com/shadcn-ui/ui"
+    },
+    {
+      "repo": "binarywang/WxJava",
+      "language": "java",
+      "stars": 33236,
+      "license": "Apache-2.0",
+      "bytes": 11953262,
+      "files": 4803,
+      "url": "https://github.com/binarywang/WxJava"
+    },
+    {
+      "repo": "github/spec-kit",
+      "language": "python",
+      "stars": 155120,
+      "license": "MIT",
+      "bytes": 11794827,
+      "files": 850,
+      "url": "https://github.com/github/spec-kit"
+    },
+    {
+      "repo": "Mintplex-Labs/anything-llm",
+      "language": "javascript",
+      "stars": 69107,
+      "license": "MIT",
+      "bytes": 11039043,
+      "files": 1317,
+      "url": "https://github.com/Mintplex-Labs/anything-llm"
+    },
+    {
+      "repo": "JuliusBrussee/caveman",
+      "language": "go",
+      "stars": 126178,
+      "license": "Apache-2.0",
+      "bytes": 10253586,
+      "files": 865,
+      "url": "https://github.com/JuliusBrussee/caveman"
+    },
+    {
+      "repo": "herdrdev/herdr",
+      "language": "rust",
+      "stars": 55207,
+      "license": "Apache-2.0",
+      "bytes": 9805186,
+      "files": 443,
+      "url": "https://github.com/herdrdev/herdr"
+    },
+    {
+      "repo": "Graphify-Labs/graphify",
+      "language": "python",
+      "stars": 159817,
+      "license": "Apache-2.0",
+      "bytes": 9793497,
+      "files": 862,
+      "url": "https://github.com/Graphify-Labs/graphify"
+    },
+    {
+      "repo": "yt-dlp/yt-dlp",
+      "language": "python",
+      "stars": 214682,
+      "license": "Unlicense",
+      "bytes": 9344135,
+      "files": 1102,
+      "url": "https://github.com/yt-dlp/yt-dlp"
+    },
+    {
+      "repo": "rtk-ai/rtk",
+      "language": "rust",
+      "stars": 89540,
+      "license": "Apache-2.0",
+      "bytes": 7470139,
+      "files": 377,
+      "url": "https://github.com/rtk-ai/rtk"
+    },
+    {
+      "repo": "etcd-io/etcd",
+      "language": "go",
+      "stars": 52711,
+      "license": "Apache-2.0",
+      "bytes": 7389065,
+      "files": 1107,
+      "url": "https://github.com/etcd-io/etcd"
+    },
+    {
+      "repo": "excalidraw/excalidraw",
+      "language": "typescript",
+      "stars": 137265,
+      "license": "MIT",
+      "bytes": 7114368,
+      "files": 742,
+      "url": "https://github.com/excalidraw/excalidraw"
+    },
+    {
+      "repo": "hoppscotch/hoppscotch",
+      "language": "typescript",
+      "stars": 81096,
+      "license": "MIT",
+      "bytes": 7019137,
+      "files": 998,
+      "url": "https://github.com/hoppscotch/hoppscotch"
+    },
+    {
+      "repo": "alibaba/open-code-review",
+      "language": "go",
+      "stars": 59249,
+      "license": "Apache-2.0",
+      "bytes": 6487030,
+      "files": 623,
+      "url": "https://github.com/alibaba/open-code-review"
+    },
+    {
+      "repo": "skylot/jadx",
+      "language": "java",
+      "stars": 52300,
+      "license": "Apache-2.0",
+      "bytes": 6459894,
+      "files": 1810,
+      "url": "https://github.com/skylot/jadx"
+    },
+    {
+      "repo": "Fission-AI/OpenSpec",
+      "language": "typescript",
+      "stars": 76922,
+      "license": "MIT",
+      "bytes": 6351197,
+      "files": 586,
+      "url": "https://github.com/Fission-AI/OpenSpec"
+    },
+    {
+      "repo": "ytdl-org/youtube-dl",
+      "language": "python",
+      "stars": 141747,
+      "license": "Unlicense",
+      "bytes": 5885684,
+      "files": 894,
+      "url": "https://github.com/ytdl-org/youtube-dl"
+    },
+    {
+      "repo": "vercel-labs/agent-browser",
+      "language": "rust",
+      "stars": 56110,
+      "license": "Apache-2.0",
+      "bytes": 5628735,
+      "files": 182,
+      "url": "https://github.com/vercel-labs/agent-browser"
+    },
+    {
+      "repo": "TheAlgorithms/Java",
+      "language": "java",
+      "stars": 67482,
+      "license": "MIT",
+      "bytes": 5390576,
+      "files": 1628,
+      "url": "https://github.com/TheAlgorithms/Java"
+    },
+    {
+      "repo": "TheAlgorithms/Python",
+      "language": "python",
+      "stars": 226758,
+      "license": "MIT",
+      "bytes": 4930945,
+      "files": 1417,
+      "url": "https://github.com/TheAlgorithms/Python"
+    },
+    {
+      "repo": "usememos/memos",
+      "language": "go",
+      "stars": 65035,
+      "license": "MIT",
+      "bytes": 4890604,
+      "files": 562,
+      "url": "https://github.com/usememos/memos"
+    },
+    {
+      "repo": "caddyserver/caddy",
+      "language": "go",
+      "stars": 80196,
+      "license": "Apache-2.0",
+      "bytes": 4878719,
+      "files": 424,
+      "url": "https://github.com/caddyserver/caddy"
+    },
+    {
+      "repo": "jeecgboot/JeecgBoot",
+      "language": "java",
+      "stars": 48780,
+      "license": "Apache-2.0",
+      "bytes": 4792931,
+      "files": 907,
+      "url": "https://github.com/jeecgboot/JeecgBoot"
+    },
+    {
+      "repo": "tauri-apps/tauri",
+      "language": "rust",
+      "stars": 113629,
+      "license": "Apache-2.0",
+      "bytes": 4291851,
+      "files": 338,
+      "url": "https://github.com/tauri-apps/tauri"
+    },
+    {
+      "repo": "alibaba/arthas",
+      "language": "java",
+      "stars": 37652,
+      "license": "Apache-2.0",
+      "bytes": 4211704,
+      "files": 972,
+      "url": "https://github.com/alibaba/arthas"
+    },
+    {
+      "repo": "vitejs/vite",
+      "language": "typescript",
+      "stars": 84608,
+      "license": "MIT",
+      "bytes": 4029212,
+      "files": 475,
+      "url": "https://github.com/vitejs/vite"
+    },
+    {
+      "repo": "fastapi/fastapi",
+      "language": "python",
+      "stars": 105347,
+      "license": "MIT",
+      "bytes": 3926041,
+      "files": 814,
+      "url": "https://github.com/fastapi/fastapi"
+    },
+    {
+      "repo": "helix-editor/helix",
+      "language": "rust",
+      "stars": 47382,
+      "license": "MPL-2.0",
+      "bytes": 3641921,
+      "files": 270,
+      "url": "https://github.com/helix-editor/helix"
+    },
+    {
+      "repo": "ultraworkers/claw-code",
+      "language": "rust",
+      "stars": 194629,
+      "license": "MIT",
+      "bytes": 3408315,
+      "files": 169,
+      "url": "https://github.com/ultraworkers/claw-code"
+    },
+    {
+      "repo": "tailwindlabs/tailwindcss",
+      "language": "typescript",
+      "stars": 99242,
+      "license": "MIT",
+      "bytes": 2976448,
+      "files": 301,
+      "url": "https://github.com/tailwindlabs/tailwindcss"
+    },
+    {
+      "repo": "opendataloader-project/opendataloader-pdf",
+      "language": "java",
+      "stars": 30446,
+      "license": "Apache-2.0",
+      "bytes": 2769399,
+      "files": 249,
+      "url": "https://github.com/opendataloader-project/opendataloader-pdf"
+    },
+    {
+      "repo": "sxyazi/yazi",
+      "language": "rust",
+      "stars": 44075,
+      "license": "MIT",
+      "bytes": 2735110,
+      "files": 1114,
+      "url": "https://github.com/sxyazi/yazi"
+    },
+    {
+      "repo": "macrozheng/mall",
+      "language": "java",
+      "stars": 85105,
+      "license": "Apache-2.0",
+      "bytes": 2729307,
+      "files": 500,
+      "url": "https://github.com/macrozheng/mall"
+    },
+    {
+      "repo": "D4Vinci/Scrapling",
+      "language": "python",
+      "stars": 109033,
+      "license": "BSD-3-Clause",
+      "bytes": 2545538,
+      "files": 209,
+      "url": "https://github.com/D4Vinci/Scrapling"
+    },
+    {
+      "repo": "Blankj/AndroidUtilCode",
+      "language": "java",
+      "stars": 33582,
+      "license": "Apache-2.0",
+      "bytes": 2388354,
+      "files": 265,
+      "url": "https://github.com/Blankj/AndroidUtilCode"
+    },
+    {
+      "repo": "fatedier/frp",
+      "language": "go",
+      "stars": 111171,
+      "license": "Apache-2.0",
+      "bytes": 2260449,
+      "files": 392,
+      "url": "https://github.com/fatedier/frp"
+    },
+    {
+      "repo": "starship/starship",
+      "language": "rust",
+      "stars": 61289,
+      "license": "ISC",
+      "bytes": 2125984,
+      "files": 304,
+      "url": "https://github.com/starship/starship"
+    },
+    {
+      "repo": "vuejs/vue",
+      "language": "typescript",
+      "stars": 211919,
+      "license": "MIT",
+      "bytes": 2111350,
+      "files": 345,
+      "url": "https://github.com/vuejs/vue"
+    },
+    {
+      "repo": "BurntSushi/ripgrep",
+      "language": "rust",
+      "stars": 71077,
+      "license": "Unlicense",
+      "bytes": 1960085,
+      "files": 117,
+      "url": "https://github.com/BurntSushi/ripgrep"
+    },
+    {
+      "repo": "Egonex-AI/Understand-Anything",
+      "language": "typescript",
+      "stars": 96185,
+      "license": "MIT",
+      "bytes": 1955555,
+      "files": 268,
+      "url": "https://github.com/Egonex-AI/Understand-Anything"
+    },
+    {
+      "repo": "browser-use/browser-use",
+      "language": "python",
+      "stars": 123241,
+      "license": "MIT",
+      "bytes": 1935123,
+      "files": 81,
+      "url": "https://github.com/browser-use/browser-use"
+    },
+    {
+      "repo": "louislam/uptime-kuma",
+      "language": "javascript",
+      "stars": 95427,
+      "license": "MIT",
+      "bytes": 1792369,
+      "files": 416,
+      "url": "https://github.com/louislam/uptime-kuma"
+    },
+    {
+      "repo": "TauricResearch/TradingAgents",
+      "language": "typescript",
+      "stars": 126080,
+      "license": "Apache-2.0",
+      "bytes": 1458515,
+      "files": 179,
+      "url": "https://github.com/TauricResearch/TradingAgents"
+    },
+    {
+      "repo": "axios/axios",
+      "language": "javascript",
+      "stars": 109465,
+      "license": "MIT",
+      "bytes": 1439845,
+      "files": 238,
+      "url": "https://github.com/axios/axios"
+    },
+    {
+      "repo": "lysine-dev/retrofit",
+      "language": "java",
+      "stars": 43942,
+      "license": "Apache-2.0",
+      "bytes": 1360262,
+      "files": 309,
+      "url": "https://github.com/lysine-dev/retrofit"
+    },
+    {
+      "repo": "ChatGPTNextWeb/NextChat",
+      "language": "typescript",
+      "stars": 88983,
+      "license": "MIT",
+      "bytes": 1339560,
+      "files": 199,
+      "url": "https://github.com/ChatGPTNextWeb/NextChat"
+    },
+    {
+      "repo": "alacritty/alacritty",
+      "language": "rust",
+      "stars": 66584,
+      "license": "Apache-2.0",
+      "bytes": 1232844,
+      "files": 93,
+      "url": "https://github.com/alacritty/alacritty"
+    },
+    {
+      "repo": "nektos/act",
+      "language": "go",
+      "stars": 72918,
+      "license": "MIT",
+      "bytes": 1157162,
+      "files": 146,
+      "url": "https://github.com/nektos/act"
+    },
+    {
+      "repo": "trekhleb/javascript-algorithms",
+      "language": "javascript",
+      "stars": 196759,
+      "license": "MIT",
+      "bytes": 1139829,
+      "files": 346,
+      "url": "https://github.com/trekhleb/javascript-algorithms"
+    },
+    {
+      "repo": "junegunn/fzf",
+      "language": "go",
+      "stars": 85020,
+      "license": "MIT",
+      "bytes": 1113065,
+      "files": 90,
+      "url": "https://github.com/junegunn/fzf"
+    },
+    {
+      "repo": "xkcoding/spring-boot-demo",
+      "language": "java",
+      "stars": 34011,
+      "license": "MIT",
+      "bytes": 1042322,
+      "files": 455,
+      "url": "https://github.com/xkcoding/spring-boot-demo"
+    },
+    {
+      "repo": "react/create-react-app",
+      "language": "javascript",
+      "stars": 103195,
+      "license": "MIT",
+      "bytes": 1022457,
+      "files": 184,
+      "url": "https://github.com/react/create-react-app"
+    },
+    {
+      "repo": "microsoft/markitdown",
+      "language": "python",
+      "stars": 200940,
+      "license": "MIT",
+      "bytes": 1004864,
+      "files": 95,
+      "url": "https://github.com/microsoft/markitdown"
+    },
+    {
+      "repo": "addyosmani/agent-skills",
+      "language": "javascript",
+      "stars": 124163,
+      "license": "MIT",
+      "bytes": 971570,
+      "files": 97,
+      "url": "https://github.com/addyosmani/agent-skills"
+    },
+    {
+      "repo": "gin-gonic/gin",
+      "language": "go",
+      "stars": 89779,
+      "license": "MIT",
+      "bytes": 918938,
+      "files": 100,
+      "url": "https://github.com/gin-gonic/gin"
+    },
+    {
+      "repo": "sharkdp/bat",
+      "language": "rust",
+      "stars": 61917,
+      "license": "Apache-2.0",
+      "bytes": 759605,
+      "files": 67,
+      "url": "https://github.com/sharkdp/bat"
+    },
+    {
+      "repo": "Panniantong/Agent-Reach",
+      "language": "python",
+      "stars": 119564,
+      "license": "MIT",
+      "bytes": 713925,
+      "files": 95,
+      "url": "https://github.com/Panniantong/Agent-Reach"
+    },
+    {
+      "repo": "DietrichGebert/ponytail",
+      "language": "javascript",
+      "stars": 209095,
+      "license": "MIT",
+      "bytes": 709010,
+      "files": 98,
+      "url": "https://github.com/DietrichGebert/ponytail"
+    },
+    {
+      "repo": "expressjs/express",
+      "language": "javascript",
+      "stars": 69781,
+      "license": "MIT",
+      "bytes": 694289,
+      "files": 130,
+      "url": "https://github.com/expressjs/express"
+    },
+    {
+      "repo": "wagoodman/dive",
+      "language": "go",
+      "stars": 54808,
+      "license": "MIT",
+      "bytes": 677027,
+      "files": 135,
+      "url": "https://github.com/wagoodman/dive"
+    },
+    {
+      "repo": "coder/code-server",
+      "language": "typescript",
+      "stars": 80065,
+      "license": "MIT",
+      "bytes": 583831,
+      "files": 103,
+      "url": "https://github.com/coder/code-server"
+    },
+    {
+      "repo": "jesseduffield/lazydocker",
+      "language": "go",
+      "stars": 53626,
+      "license": "MIT",
+      "bytes": 558719,
+      "files": 76,
+      "url": "https://github.com/jesseduffield/lazydocker"
+    },
+    {
+      "repo": "nvbn/thefuck",
+      "language": "python",
+      "stars": 98194,
+      "license": "MIT",
+      "bytes": 550119,
+      "files": 334,
+      "url": "https://github.com/nvbn/thefuck"
+    },
+    {
+      "repo": "anuraghazra/github-readme-stats",
+      "language": "javascript",
+      "stars": 79840,
+      "license": "MIT",
+      "bytes": 482855,
+      "files": 76,
+      "url": "https://github.com/anuraghazra/github-readme-stats"
+    },
+    {
+      "repo": "rust-lang/rustlings",
+      "language": "rust",
+      "stars": 65001,
+      "license": "MIT",
+      "bytes": 401661,
+      "files": 183,
+      "url": "https://github.com/rust-lang/rustlings"
+    },
+    {
+      "repo": "hakimel/reveal.js",
+      "language": "javascript",
+      "stars": 72741,
+      "license": "MIT",
+      "bytes": 397687,
+      "files": 37,
+      "url": "https://github.com/hakimel/reveal.js"
+    },
+    {
+      "repo": "sharkdp/fd",
+      "language": "rust",
+      "stars": 45503,
+      "license": "Apache-2.0",
+      "bytes": 354059,
+      "files": 29,
+      "url": "https://github.com/sharkdp/fd"
+    },
+    {
+      "repo": "airbnb/javascript",
+      "language": "javascript",
+      "stars": 148016,
+      "license": "MIT",
+      "bytes": 332645,
+      "files": 32,
+      "url": "https://github.com/airbnb/javascript"
+    },
+    {
+      "repo": "OpenCut-app/OpenCut",
+      "language": "typescript",
+      "stars": 100299,
+      "license": "MIT",
+      "bytes": 196976,
+      "files": 59,
+      "url": "https://github.com/OpenCut-app/OpenCut"
+    },
+    {
+      "repo": "openai/whisper",
+      "language": "python",
+      "stars": 114538,
+      "license": "MIT",
+      "bytes": 190574,
+      "files": 20,
+      "url": "https://github.com/openai/whisper"
+    },
+    {
+      "repo": "sherlock-project/sherlock",
+      "language": "python",
+      "stars": 122402,
+      "license": "MIT",
+      "bytes": 92876,
+      "files": 14,
+      "url": "https://github.com/sherlock-project/sherlock"
+    },
+    {
+      "repo": "deepseek-ai/DeepSeek-V3",
+      "language": "python",
+      "stars": 105016,
+      "license": "MIT",
+      "bytes": 81748,
+      "files": 7,
+      "url": "https://github.com/deepseek-ai/DeepSeek-V3"
+    },
+    {
+      "repo": "ryanmcdermott/clean-code-javascript",
+      "language": "javascript",
+      "stars": 94672,
+      "license": "MIT",
+      "bytes": 58434,
+      "files": 1,
+      "url": "https://github.com/ryanmcdermott/clean-code-javascript"
+    },
+    {
+      "repo": "FiloSottile/mkcert",
+      "language": "go",
+      "stars": 60120,
+      "license": "BSD-3-Clause",
+      "bytes": 52609,
+      "files": 8,
+      "url": "https://github.com/FiloSottile/mkcert"
+    },
+    {
+      "repo": "typicode/json-server",
+      "language": "javascript",
+      "stars": 75745,
+      "license": "MIT",
+      "bytes": 8188,
+      "files": 1,
+      "url": "https://github.com/typicode/json-server"
+    }
+  ]
+}

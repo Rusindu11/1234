@@ -37,17 +37,18 @@ def main() -> None:
     tmp_model = os.path.join(ROOT, "checkpoints", "_test_model.npz")
     make_checkpoint(tmp_model)
 
-    # point the app at the test checkpoint *before* importing it
-    os.environ["MINIGPT_MODEL"] = tmp_model
-
     import app as webapp  # noqa: E402
 
-    webapp.service.load(tmp_model)
+    # point the "shakespeare" slot at the freshly written test checkpoint
+    webapp.REGISTRY["shakespeare"]["file"] = tmp_model
+    webapp.REGISTRY["shakespeare"]["history"] = os.path.join(ROOT, "checkpoints", "train_history.json")
+    webapp.service.load("shakespeare")
 
     client = webapp.app.test_client()
 
-    for path in ("/", "/training", "/api/status", "/api/health", "/static/style.css",
-                 "/static/app.js"):
+    for path in ("/", "/training", "/api/status", "/api/health", "/api/models",
+                 "/api/sources?model=code", "/api/sources?model=shakespeare",
+                 "/static/style.css", "/static/app.js"):
         res = client.get(path)
         check(f"GET {path}", res.status_code == 200, f"({res.status_code})")
 
@@ -84,6 +85,14 @@ def main() -> None:
     })
     check("out-of-range params clamped", clamped.status_code == 200,
           f"({clamped.status_code})")
+
+    models = client.get("/api/models").get_json()["models"]
+    check("registry lists both models", {m["key"] for m in models} == {"code", "shakespeare"})
+    if not os.path.exists(webapp.REGISTRY["code"]["file"]):
+        check("unavailable model returns 503",
+              client.post("/api/generate", json={"model": "code", "prompt": "x"}).status_code == 503)
+    check("unknown model rejected",
+          client.post("/api/generate", json={"model": "nope", "prompt": "x"}).status_code == 400)
 
     # checkpoint round trip
     model, meta = GPT.load(tmp_model)

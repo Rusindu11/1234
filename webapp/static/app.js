@@ -3,6 +3,101 @@
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
+/* ------------------------------------------------------- model switching */
+const REGISTRY = window.MINIGPT_REGISTRY || {};
+const state = {
+  model: window.MINIGPT_ACTIVE || Object.keys(REGISTRY)[0],
+  available: {},
+};
+
+function promptFor(modelKey) {
+  const spec = REGISTRY[modelKey] || {};
+  if (!spec.placeholder) {
+    spec.placeholder =
+      modelKey === "code"
+        ? "def train(model, data):\n    # mehe code likanna…"
+        : "ROMEO:\n\nShakespeare text ekakin patan ganna…";
+  }
+  return spec.placeholder;
+}
+
+function setModel(key, { silent = false } = {}) {
+  if (!REGISTRY[key] || key === state.model) return;
+  state.model = key;
+  $$(".model-chip").forEach((chip) =>
+    chip.classList.toggle("active", chip.dataset.model === key)
+  );
+  const accent = (REGISTRY[key] || {}).accent || "#8b5cf6";
+  document.documentElement.style.setProperty("--model-accent", accent);
+  const area = $("#prompt");
+  if (area) {
+    area.placeholder = promptFor(key);
+    const tag = $("#model-tag");
+    if (tag) tag.textContent = `model: ${(REGISTRY[key] || {}).label || key}`;
+  }
+  if (!silent) toast(`${(REGISTRY[key] || {}).label || key} model එකට මාරු වුණා`);
+  loadSources(key);
+  refreshStatus();
+}
+
+function bindModelSwitch() {
+  document.querySelectorAll(".model-chip").forEach((chip) => {
+    chip.addEventListener("click", () => {
+      if (chip.classList.contains("unavailable")) {
+        toast("මේ model එක තවම train වෙනවා — checkpoint එක එනකම් ඉන්න 🙂", true);
+        return;
+      }
+      setModel(chip.dataset.model);
+    });
+  });
+  const area = $("#prompt");
+  if (area) area.placeholder = promptFor(state.model);
+}
+
+/* -------------------------------------------------- training-data sources */
+let sourcesLoadedFor = null;
+async function loadSources(modelKey) {
+  const grid = $("#sources-grid");
+  if (!grid || sourcesLoadedFor === modelKey) return;
+  sourcesLoadedFor = modelKey;
+  try {
+    const res = await fetch(`/api/sources?model=${encodeURIComponent(modelKey)}`);
+    const data = await res.json();
+    const foot = $("#sources-foot");
+    if (!data.available) {
+      grid.innerHTML = `<p class="muted small">${data.message || "මූලාශ්‍ර තොරතුරු නැහැ."}</p>`;
+      if (foot) foot.textContent = "";
+      return;
+    }
+    const top = (data.sources || []).slice(0, 9);
+    grid.innerHTML = top
+      .map(
+        (src) => `
+        <a class="src-card" href="${src.url}" target="_blank" rel="noopener">
+          <span class="src-head">
+            <b>${escapeHtml(src.repo.split("/")[1])}</b>
+            <span class="src-stars">★ ${fmt.num(src.stars)}</span>
+          </span>
+          <span class="src-owner">${escapeHtml(src.repo.split("/")[0])}</span>
+          <span class="src-meta">
+            <span class="src-lang">${escapeHtml(src.language || "")}</span>
+            <span>${escapeHtml(src.license || "")}</span>
+            <span>${(src.bytes / 1024).toFixed(0)} KB</span>
+          </span>
+        </a>`
+      )
+      .join("");
+    if (foot) {
+      foot.textContent =
+        `${data.repos} repositories · ${(data.corpus_bytes / 1024 / 1024).toFixed(1)} MB of text · ` +
+        `${data.files.toLocaleString()} files · licences: ${(data.license_policy || []).join(", ")}` +
+        (data.created ? ` · collected ${data.created}` : "");
+    }
+  } catch (err) {
+    grid.innerHTML = `<p class="muted small">මූලාශ්‍ර load කරන්න බැරි වුණා: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
 /* ------------------------------------------------------------------ toast */
 let toastTimer;
 function toast(message, isError = false) {
@@ -34,7 +129,7 @@ const fmt = {
 /* ------------------------------------------------------------ status poll */
 async function refreshStatus() {
   try {
-    const res = await fetch("/api/status");
+    const res = await fetch(`/api/status?model=${encodeURIComponent(state.model)}`);
     const data = await res.json();
     updateStatusChrome(data.model);
     if (document.body.dataset.page === "home") updateHero(data.model);
@@ -48,6 +143,7 @@ async function refreshStatus() {
 }
 
 function updateStatusChrome(model) {
+  if (model && model.key) state.model = model.key;
   const wrap = $("#nav-status");
   const text = $("#nav-status-text");
   if (!wrap || !text) return;
@@ -93,16 +189,12 @@ function bindPlayground() {
     paint();
   });
 
-  const examples = [
-    "ROMEO:\n",
-    "To be, or not to be, that is the question:\n",
-    "JULIET:\nO Romeo, Romeo! wherefore art thou",
-    "All the world's a stage,\nAnd all the men and women merely",
-  ];
   let exampleIdx = 0;
   const sampleBtn = $("#sample-prompt");
   if (sampleBtn) {
     sampleBtn.addEventListener("click", () => {
+      const examples = (REGISTRY[state.model] || {}).prompts || [];
+      if (!examples.length) return;
       form.value = examples[exampleIdx % examples.length];
       exampleIdx += 1;
       form.focus();
@@ -136,6 +228,7 @@ function bindPlayground() {
     meta.textContent = "sampling from the checkpoint…";
 
     const body = {
+      model: state.model,
       prompt,
       temperature: Number($("#temperature").value),
       top_k: Number($("#top_k").value),
@@ -194,6 +287,15 @@ function updateDashboard(payload) {
   const model = payload.model || {};
   const history = payload.history || {};
   const cfg = model.config || {};
+
+  const active = (payload.model || {}).key;
+  const chip = document.querySelector(`.model-chip[data-model="${active}"]`);
+  document.querySelectorAll(".model-chip").forEach((c) =>
+    c.classList.toggle("active", c.dataset.model === active)
+  );
+  if (chip) {
+    window.history.replaceState({}, "", `/training?model=${encodeURIComponent(active)}`);
+  }
 
   const steps = (history.steps || []).length ? history.steps : null;
   const lastStep = steps ? steps[steps.length - 1] : model.step;
@@ -328,7 +430,9 @@ function drawLr(history) {
 document.addEventListener("DOMContentLoaded", () => {
   const page = location.pathname === "/training" ? "training" : "home";
   document.body.dataset.page = page;
+  bindModelSwitch();
   bindPlayground();
+  loadSources(state.model);
   refreshStatus();
   setInterval(refreshStatus, 15000);
 });

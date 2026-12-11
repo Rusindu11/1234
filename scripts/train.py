@@ -60,6 +60,15 @@ def build_corpus_if_needed(input_path: str, name: str) -> tuple[str, str]:
     return train, val
 
 
+def _flush_history(path: str, history: dict) -> None:
+    """Write the history atomically so the website never reads a torn JSON."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w") as fh:
+        json.dump(history, fh, indent=2)
+    os.replace(tmp, path)
+
+
 def evaluate(model: GPT, dataset: TokenDataset, batch_size: int, iters: int,
              seed: int = 1234) -> float:
     rng = np.random.default_rng(seed)
@@ -96,9 +105,16 @@ def main() -> None:
     ap.add_argument("--data", default=os.path.join(ROOT, "data", "corpus.txt"))
     ap.add_argument("--data-name", default="shakespeare")
     ap.add_argument("--out", default=os.path.join(ROOT, "checkpoints", "gpt_nano.npz"))
+    ap.add_argument("--history-out",
+                    help="training history JSON (default: next to --out as train_history_<name>.json)")
     ap.add_argument("--seed", type=int, default=1337)
     ap.add_argument("--resume", action="store_true", help="continue from --out")
     args = ap.parse_args()
+
+    if not args.history_out:
+        stem = os.path.splitext(os.path.basename(args.out))[0]
+        suffix = stem.replace("gpt_", "") if stem.startswith("gpt_") else stem
+        args.history_out = os.path.join(ROOT, "checkpoints", f"train_history_{suffix}.json")
 
     np.random.seed(args.seed)
     layers, heads, embd, block = PRESETS[args.preset]
@@ -173,8 +189,7 @@ def main() -> None:
             # Live history for the website dashboard (it polls this file).
             history["params"] = n_params
             history["final_val_loss"] = val
-            with open(os.path.join(ROOT, "checkpoints", "train_history.json"), "w") as fh:
-                json.dump(history, fh, indent=2)
+            _flush_history(args.history_out, history)
             print(f"            eval @ {step}: val loss {val:.4f} "
                   f"(ppl {math.exp(val):.1f})")
             if val < best_val:
@@ -200,8 +215,7 @@ def main() -> None:
         "preset": args.preset,
         "data_name": args.data_name,
     })
-    with open(os.path.join(ROOT, "checkpoints", "train_history.json"), "w") as fh:
-        json.dump(history, fh, indent=2)
+    _flush_history(args.history_out, history)
 
     # A short sample so the terminal output shows what the model learned.
     prompt = "ROMEO:"

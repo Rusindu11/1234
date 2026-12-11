@@ -3,8 +3,8 @@
 
 {% block content %}
 <section class="hero">
-  <p class="eyebrow">Autograd සිට sampling දක්වා · පේළි 1,900ක් පමණ</p>
-  <h1>මුල සිටම හදපු <span class="grad">AI model</span> එකක් එක්ක කතා කරන්න</h1>
+  <p class="eyebrow">Autograd සිට sampling දක්වා · පේළි 2,300ක් පමණ</p>
+  <h1>මුල සිටම හදපු <span class="grad">AI models</span> දෙකක් එක්ක කතා කරන්න</h1>
   <p class="lede">
     මේක ChatGPT වගේ නෑ — මේක <strong>මේ repo එකේම</strong> ලියපු GPT-2 ටයිප්
     transformer එකක්. Tokenizer, attention, backpropagation, AdamW optimizer
@@ -25,10 +25,26 @@
   </div>
 </section>
 
+<div class="model-switch" id="model-switch">
+  {% for m in models %}
+  <button class="model-chip {{ 'active' if m.key == active }} {{ 'unavailable' if not m.available }}"
+          data-model="{{ m.key }}"
+          style="--chip-accent: {{ registry[m.key].accent }}"
+          {% if not m.available %}title="තවම train වෙනවා"{% endif %}>
+    <span class="chip-dot"></span>
+    <span class="chip-body">
+      <b>{{ registry[m.key].label }}</b>
+      <small>{{ registry[m.key].subtitle }}</small>
+    </span>
+    <span class="chip-state">{% if m.available %}ready{% else %}training…{% endif %}</span>
+  </button>
+  {% endfor %}
+</div>
+
 <div class="notice" id="not-ready" hidden>
-  <b>Model එක තවම train වෙනවා.</b>
-  Checkpoint එක ලැබුණු ගමන් ඔයාගේ chat box එක auto-enable වෙයි —
-  <a href="/training">training page</a> එකේ loss curve එක බලාගෙන ඉන්න.
+  <b>මේ model එක තවම train වෙනවා.</b>
+  Checkpoint එක ලැබුණු ගමන් chat box එක auto-enable වෙයි —
+  <a href="/training?model={{ active }}">training page</a> එකේ loss curve එක බලාගෙන ඉන්න.
 </div>
 
 <section class="chat-card">
@@ -41,8 +57,8 @@
     <button class="ghost" id="sample-prompt">උදාහරණයක් දාන්න</button>
   </div>
 
-  <textarea id="prompt" rows="4" spellcheck="false"
-    placeholder="ROMEO:&#10;&#10;මෙහෙ ඉංග්‍රීසි prompt එකක් දාන්න (model එක train වෙලා තියෙන්නේ Shakespeare text වලින්). උදා: &quot;To be or&quot; ලෙස පටන් ගන්න."></textarea>
+  <textarea id="prompt" rows="5" spellcheck="false"
+    placeholder="මෙහෙ prompt එක දාන්න…"></textarea>
 
   <div class="controls">
     <label class="control">
@@ -111,13 +127,19 @@
   </article>
 </section>
 
-<section class="panel wide">
-  <h2>මේක හැදුවේ කොහොමද</h2>
-  <div class="steps">
-    <div class="step"><span class="step-n">01</span><h3>Tokenizer</h3><p>Corpus එක byte array එකකට හරවලා <span class="mono">.bin</span> file විදිහට save කළා.</p></div>
-    <div class="step"><span class="step-n">02</span><h3>Model</h3><p>4 layer, 4 head, 128-dim transformer එකක් random weights වලින් initialize කළා.</p></div>
-    <div class="step"><span class="step-n">03</span><h3>Train</h3><p>3,000 steps, cosine LR schedule + gradient clipping. Val loss එක බලාගෙන checkpoint save කළා.</p></div>
-    <div class="step"><span class="step-n">04</span><h3>Serve</h3><p>මේ Flask app එක checkpoint එක load කරලා live sampling කරනවා (CPU එකේ).</p></div>
+<section class="panel wide" id="sources-panel">
+  <h2>Training data ආවේ කොහෙන්ද</h2>
+  <p class="muted small" id="sources-intro">
+    GitHub API එකෙන් ලබාගත්, permissive licence (MIT / Apache-2.0 / BSD / ISC / MPL-2.0)
+    ඇති, වැඩිම stars තියෙන repositories වලින්. හැම file එකක්ම සහ මුළු manifest එකම
+    <span class="mono">data/github/manifest.json</span> එකේ තියෙනවා — ඔයාට ඒක බලලා
+    හරියටම මොන data වලින්ද train වුණේ කියලා check කරන්න පුළුවන්.
+  </p>
+  <div class="sources-grid" id="sources-grid">
+    <div class="src-skeleton"></div><div class="src-skeleton"></div><div class="src-skeleton"></div>
+    <div class="src-skeleton"></div><div class="src-skeleton"></div><div class="src-skeleton"></div>
   </div>
+  <p class="muted small" id="sources-foot"></p>
 </section>
+
 {% endblock %}
