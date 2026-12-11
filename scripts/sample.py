@@ -25,13 +25,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--model", default=os.path.join(ROOT, "checkpoints", "gpt_nano.npz"))
-    ap.add_argument("--tokenizer", default=os.path.join(ROOT, "data", "shakespeare_tokenizer.json"))
+    ap.add_argument("--model", default=os.path.join(ROOT, "checkpoints", "gpt_unified.npz"))
+    ap.add_argument("--tokenizer", default=os.path.join(ROOT, "data", "combined_tokenizer.json"))
     ap.add_argument("--prompt", default="ROMEO:")
     ap.add_argument("--tokens", type=int, default=250)
     ap.add_argument("--temperature", type=float, default=0.8)
     ap.add_argument("--top-k", type=int, default=40)
     ap.add_argument("--top-p", type=float, default=0.95)
+    ap.add_argument("--repetition-penalty", type=float, default=1.12)
+    ap.add_argument("--no-repeat-ngram", type=int, default=3)
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--samples", type=int, default=1)
     args = ap.parse_args()
@@ -50,6 +52,8 @@ def main() -> None:
             temperature=args.temperature,
             top_k=args.top_k,
             top_p=args.top_p,
+            repetition_penalty=args.repetition_penalty,
+            no_repeat_ngram=args.no_repeat_ngram or None,
             seed=None if args.seed is None else args.seed + i,
         )
         text = tok.decode_clean(out[0].tolist())
