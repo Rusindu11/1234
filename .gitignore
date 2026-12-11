@@ -33,3 +33,12 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# --- miniGPT ---------------------------------------------------------------
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/*.bin
+data/corpus.txt
+checkpoints/*.npz

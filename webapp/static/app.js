@@ -1,0 +1,331 @@
+/* miniGPT front-end: playground + training dashboard (vanilla JS, no deps) */
+
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+/* ------------------------------------------------------------------ toast */
+let toastTimer;
+function toast(message, isError = false) {
+  let el = $(".toast");
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "toast";
+    document.body.appendChild(el);
+  }
+  el.textContent = message;
+  el.classList.toggle("error", isError);
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3800);
+}
+
+const fmt = {
+  num(n) {
+    if (n === null || n === undefined) return "—";
+    if (n >= 1e6) return (n / 1e6).toFixed(2) + "M";
+    if (n >= 1e3) return (n / 1e3).toFixed(1) + "k";
+    return String(n);
+  },
+  fixed(n, d = 3) {
+    return n === null || n === undefined || Number.isNaN(n) ? "—" : Number(n).toFixed(d);
+  },
+};
+
+/* ------------------------------------------------------------ status poll */
+async function refreshStatus() {
+  try {
+    const res = await fetch("/api/status");
+    const data = await res.json();
+    updateStatusChrome(data.model);
+    if (document.body.dataset.page === "home") updateHero(data.model);
+    if (document.body.dataset.page === "training") updateDashboard(data);
+    return data;
+  } catch (err) {
+    const el = $("#nav-status-text");
+    if (el) el.textContent = "offline";
+    return null;
+  }
+}
+
+function updateStatusChrome(model) {
+  const wrap = $("#nav-status");
+  const text = $("#nav-status-text");
+  if (!wrap || !text) return;
+  if (model && model.ready) {
+    wrap.classList.add("ready");
+    text.textContent = model.step ? `step ${model.step}` : "model ready";
+  } else {
+    wrap.classList.remove("ready");
+    text.textContent = "training…";
+  }
+}
+
+function updateHero(model) {
+  if (!model || !model.ready) return;
+  const cfg = model.config || {};
+  const set = (key, value) => {
+    const el = document.querySelector(`[data-stat="${key}"]`);
+    if (el) el.textContent = value;
+  };
+  set("params", fmt.num(model.params));
+  set("layers", `${cfg.n_layer} / ${cfg.n_head}`);
+  set("context", `${cfg.block_size}`);
+  set("val_loss", fmt.fixed(model.val_loss, 3));
+  const tag = $("#model-tag");
+  if (tag) tag.textContent = `checkpoint: ${model.file} · step ${model.step ?? "?"}`;
+}
+
+/* ---------------------------------------------------------------- generate */
+function bindPlayground() {
+  const form = $("#prompt");
+  if (!form) return;
+
+  // live slider labels
+  $$('input[type="range"]').forEach((input) => {
+    const label = $(`#v-${input.id}`);
+    const paint = () => {
+      if (label) label.textContent = Number(input.value).toFixed(input.step.includes(".") ? 2 : 0);
+    };
+    input.addEventListener("input", paint);
+    paint();
+  });
+
+  const examples = [
+    "ROMEO:\n",
+    "To be, or not to be, that is the question:\n",
+    "JULIET:\nO Romeo, Romeo! wherefore art thou",
+    "All the world's a stage,\nAnd all the men and women merely",
+  ];
+  let exampleIdx = 0;
+  const sampleBtn = $("#sample-prompt");
+  if (sampleBtn) {
+    sampleBtn.addEventListener("click", () => {
+      form.value = examples[exampleIdx % examples.length];
+      exampleIdx += 1;
+      form.focus();
+    });
+  }
+
+  const clearBtn = $("#clear");
+  if (clearBtn) {
+    clearBtn.addEventListener("click", () => {
+      $("#output").innerHTML = '<span class="muted">output මෙහෙ පෙන්නයි…</span>';
+      $("#chat-meta").textContent = "";
+      form.focus();
+    });
+  }
+
+  const generate = async () => {
+    const prompt = form.value.trim();
+    if (!prompt) {
+      toast("Prompt එකක් දාන්න ඕන 🙂", true);
+      form.focus();
+      return;
+    }
+
+    const button = $("#generate");
+    const output = $("#output");
+    const meta = $("#chat-meta");
+    const caret = $("#caret");
+    button.disabled = true;
+    button.textContent = "Generating…";
+    if (caret) caret.hidden = false;
+    meta.textContent = "sampling from the checkpoint…";
+
+    const body = {
+      prompt,
+      temperature: Number($("#temperature").value),
+      top_k: Number($("#top_k").value),
+      top_p: Number($("#top_p").value),
+      max_tokens: Number($("#max_tokens").value),
+      seed: $("#seed").value ? Number($("#seed").value) : null,
+    };
+
+    try {
+      const res = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+      const safePrompt = escapeHtml(prompt);
+      const safeGen = escapeHtml(data.completion);
+      output.innerHTML =
+        `<span class="prompt-text">${safePrompt}</span><span class="gen-text">${safeGen}</span>`;
+      const p = data.params || {};
+      meta.textContent =
+        `${data.elapsed_ms} ms · T=${p.temperature} · top-k=${p.top_k} · top-p=${p.top_p}` +
+        (p.seed !== null && p.seed !== undefined ? ` · seed=${p.seed}` : "");
+    } catch (err) {
+      output.innerHTML = `<span class="muted">⚠️ ${escapeHtml(err.message)}</span>`;
+      meta.textContent = "";
+      toast(err.message, true);
+    } finally {
+      button.disabled = false;
+      button.innerHTML = 'Generate <span class="kbd">↵</span>';
+      if (caret) caret.hidden = true;
+    }
+  };
+
+  $("#generate").addEventListener("click", generate);
+  form.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
+      ev.preventDefault();
+      generate();
+    }
+  });
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/* -------------------------------------------------------------- dashboard */
+function updateDashboard(payload) {
+  const model = payload.model || {};
+  const history = payload.history || {};
+  const cfg = model.config || {};
+
+  const steps = (history.steps || []).length ? history.steps : null;
+  const lastStep = steps ? steps[steps.length - 1] : model.step;
+  $("#kpi-steps").textContent = lastStep != null ? String(lastStep) : "—";
+  const trainLoss = (history.train_loss || []).slice(-1)[0];
+  const valLoss = model.val_loss ?? (history.val_loss || []).slice(-1)[0];
+  $("#kpi-train").textContent = fmt.fixed(trainLoss, 4);
+  $("#kpi-val").textContent = fmt.fixed(valLoss, 4);
+  $("#kpi-ppl").textContent = valLoss ? fmt.fixed(Math.exp(valLoss), 1) : "—";
+  $("#kpi-params").textContent = fmt.num(model.params);
+  $("#kpi-ctx").textContent = cfg.block_size ? `${cfg.block_size} tok` : "—";
+
+  drawLoss(history);
+  drawLr(history);
+
+  const table = $("#config-table").querySelector("tbody");
+  const rows = [
+    ["Layers", cfg.n_layer],
+    ["Heads", cfg.n_head],
+    ["Embedding dim", cfg.n_embd],
+    ["Block size", cfg.block_size],
+    ["Vocabulary", cfg.vocab_size],
+    ["Dropout", cfg.dropout],
+    ["Tied embeddings", cfg.tie_embeddings ? "yes" : "no"],
+    ["Checkpoint", model.file || "—"],
+  ];
+  table.innerHTML = rows
+    .map(([k, v]) => `<tr><td class="muted">${k}</td><td>${v ?? "—"}</td></tr>`)
+    .join("");
+}
+
+function drawLoss(history) {
+  const svg = $("#loss-chart");
+  const note = $("#chart-note");
+  if (!svg) return;
+  const steps = history.steps || [];
+  const train = history.train_loss || [];
+  const val = history.val_loss || [];
+  if (steps.length < 2) {
+    svg.innerHTML = "";
+    if (note) note.textContent =
+      "Training දැනටමත් background එකේ දුවනවා — history file එක ලැබුණු ගමන් මෙතන curve එක පෙන්නයි.";
+    return;
+  }
+
+  const W = 900, H = 320, padL = 52, padR = 16, padT = 18, padB = 34;
+  const all = train.concat(val).filter((v) => Number.isFinite(v));
+  const maxY = Math.max(...all) * 1.04;
+  const minY = Math.max(0, Math.min(...all) * 0.9);
+  const maxX = steps[steps.length - 1] || 1;
+
+  const x = (s) => padL + (s / maxX) * (W - padL - padR);
+  const y = (v) => padT + (1 - (v - minY) / (maxY - minY || 1)) * (H - padT - padB);
+
+  const path = (values, domain) => {
+    const parts = [];
+    values.forEach((v, i) => {
+      if (!Number.isFinite(v)) return;
+      const px = x(domain[i]);
+      const py = y(v);
+      parts.push(`${parts.length ? "L" : "M"}${px.toFixed(1)},${py.toFixed(1)}`);
+    });
+    return parts.join(" ");
+  };
+
+  const gridLines = 5;
+  let grid = "";
+  for (let i = 0; i <= gridLines; i++) {
+    const value = minY + ((maxY - minY) * i) / gridLines;
+    const py = y(value);
+    grid += `<line x1="${padL}" y1="${py.toFixed(1)}" x2="${W - padR}" y2="${py.toFixed(1)}"
+      stroke="rgba(255,255,255,0.07)" stroke-dasharray="3 6" />`;
+    grid += `<text x="${padL - 10}" y="${(py + 4).toFixed(1)}" fill="#807c9c" font-size="11"
+      font-family="JetBrains Mono, monospace" text-anchor="end">${value.toFixed(2)}</text>`;
+  }
+  const xTicks = 5;
+  for (let i = 0; i <= xTicks; i++) {
+    const s = (maxX * i) / xTicks;
+    const px = x(s);
+    grid += `<text x="${px.toFixed(1)}" y="${H - padB + 20}" fill="#807c9c" font-size="11"
+      font-family="JetBrains Mono, monospace" text-anchor="middle">${Math.round(s)}</text>`;
+  }
+
+  const trainPath = path(train, steps);
+  const valPath = path(val, steps);
+
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="grad-train" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="rgba(139,92,246,0.35)" />
+        <stop offset="100%" stop-color="rgba(139,92,246,0)" />
+      </linearGradient>
+    </defs>
+    ${grid}
+    <path d="${trainPath} L${x(maxX)},${H - padB} L${padL},${H - padB} Z" fill="url(#grad-train)" />
+    <path d="${trainPath}" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linejoin="round" />
+    <path d="${valPath}" fill="none" stroke="#22d3ee" stroke-width="2" stroke-dasharray="5 4" />
+  `;
+  if (note) {
+    note.textContent =
+      `${steps.length} logged points · final val loss ${fmt.fixed(val.slice(-1)[0], 4)} · ` +
+      `lower is better (0 = perfect, ${Math.log(256).toFixed(2)} = random guessing)`;
+  }
+}
+
+function drawLr(history) {
+  const svg = $("#lr-chart");
+  if (!svg) return;
+  const lr = history.lr || [];
+  const steps = history.steps || [];
+  if (lr.length < 2) {
+    svg.innerHTML = "";
+    return;
+  }
+  const W = 460, H = 200, padL = 44, padR = 12, padT = 14, padB = 26;
+  const maxLr = Math.max(...lr);
+  const maxX = steps[steps.length - 1] || 1;
+  const x = (s) => padL + (s / maxX) * (W - padL - padR);
+  const y = (v) => padT + (1 - v / (maxLr || 1)) * (H - padT - padB);
+  const pts = lr.map((v, i) => `${i ? "L" : "M"}${x(steps[i]).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  svg.innerHTML = `
+    <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="rgba(255,255,255,0.12)" />
+    <text x="${padL - 8}" y="${y(maxLr) + 4}" fill="#807c9c" font-size="10"
+      font-family="JetBrains Mono, monospace" text-anchor="end">${maxLr.toExponential(1)}</text>
+    <text x="${padL - 8}" y="${H - padB + 4}" fill="#807c9c" font-size="10"
+      font-family="JetBrains Mono, monospace" text-anchor="end">0</text>
+    <path d="${pts}" fill="none" stroke="#f472b6" stroke-width="2" />
+  `;
+}
+
+/* -------------------------------------------------------------------- init */
+document.addEventListener("DOMContentLoaded", () => {
+  const page = location.pathname === "/training" ? "training" : "home";
+  document.body.dataset.page = page;
+  bindPlayground();
+  refreshStatus();
+  setInterval(refreshStatus, 15000);
+});

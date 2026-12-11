@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Training{% endblock %}
+
+{% block content %}
+<section class="hero compact">
+  <p class="eyebrow">Training dashboard</p>
+  <h1>Model එක ඉගෙන ගන්නා හැටි</h1>
+  <p class="lede">
+    හැම step එකකදීම model එක ඊළඟ byte එක අනුමාන කරනවා, වැරැද්ද මනිනවා
+    (<span class="mono">cross-entropy</span>), ඊට පස්සේ backpropagation එකෙන්
+    weights හදනවා. පහළ තියෙන්නේ ඇත්ත run එකේ loss curve එක.
+  </p>
+</section>
+
+<section class="stats-row">
+  <div class="kpi"><span class="kpi-label">Steps</span><b id="kpi-steps">—</b></div>
+  <div class="kpi"><span class="kpi-label">Train loss</span><b id="kpi-train">—</b></div>
+  <div class="kpi"><span class="kpi-label">Val loss</span><b id="kpi-val">—</b></div>
+  <div class="kpi"><span class="kpi-label">Perplexity</span><b id="kpi-ppl">—</b></div>
+  <div class="kpi"><span class="kpi-label">Parameters</span><b id="kpi-params">—</b></div>
+  <div class="kpi"><span class="kpi-label">Context</span><b id="kpi-ctx">—</b></div>
+</section>
+
+<section class="panel wide chart-panel">
+  <div class="chart-head">
+    <h2>Loss curve</h2>
+    <div class="legend"><span class="key train"></span>train <span class="key val"></span>validation</div>
+  </div>
+  <svg id="loss-chart" viewBox="0 0 900 320" preserveAspectRatio="none" role="img" aria-label="Loss curve"></svg>
+  <p class="muted small" id="chart-note">history loading…</p>
+</section>
+
+<section class="grid-2">
+  <article class="panel">
+    <h2>Model config</h2>
+    <table class="kv" id="config-table">
+      <tbody><tr><td class="muted">loading…</td></tr></tbody>
+    </table>
+  </article>
+  <article class="panel">
+    <h2>Learning rate schedule</h2>
+    <svg id="lr-chart" viewBox="0 0 460 200" preserveAspectRatio="none" role="img" aria-label="Learning rate"></svg>
+    <p class="muted small">Linear warmup, ඊට පස්සේ cosine decay — පොඩි model එකකට stableම විදිහ.</p>
+  </article>
+</section>
+
+<section class="panel wide">
+  <h2>ආයේ train කරන්නේ කොහොමද</h2>
+  <pre class="snippet shell"><code><span class="tok-c"># 1. data එක හදන්න (Tiny Shakespeare auto-download)</span>
+python scripts/prepare_data.py
+
+<span class="tok-c"># 2. train කරන්න (CPU එකේ ~30-40 min)</span>
+python scripts/train.py --preset nano --max-steps 3000
+
+<span class="tok-c"># 3. website එක run කරන්න</span>
+python webapp/app.py   <span class="tok-c"># http://localhost:5000</span></code></pre>
+</section>
+{% endblock %}

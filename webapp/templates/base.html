@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="si">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}miniGPT{% endblock %} · මුල සිටම හදපු AI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧠</text></svg>">
+</head>
+<body data-page="{{ page }}">
+<div class="aurora" aria-hidden="true"></div>
+
+<header class="nav">
+  <a class="brand" href="/">
+    <span class="brand-mark">mG</span>
+    <span class="brand-text">miniGPT<small>NumPy වලින් මුල සිටම</small></span>
+  </a>
+  <nav class="nav-links">
+    <a href="/" class="{{ 'active' if page == 'home' }}">Chat</a>
+    <a href="/training" class="{{ 'active' if page == 'training' }}">Training</a>
+    <a href="https://github.com/Rusindu11/1234" target="_blank" rel="noopener">Source</a>
+  </nav>
+  <div class="nav-status" id="nav-status">
+    <span class="dot"></span><span id="nav-status-text">connecting…</span>
+  </div>
+</header>
+
+<main>
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+  <p>
+    <strong>miniGPT</strong> — autograd engine, transformer සහ training loop ඔක්කොම
+    <span class="mono">numpy</span> වලින් ලියපු එකක්. PyTorch නැහැ, HuggingFace නැහැ, API key නැහැ.
+  </p>
+  <p class="muted">Trained on Tiny Shakespeare · Byte-level tokenizer · CPU only</p>
+</footer>
+
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

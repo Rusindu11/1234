@@ -1,0 +1,37 @@
+.PHONY: help setup data train sample test serve train-fast
+
+PY ?= .venv/bin/python
+
+help:
+	@echo "miniGPT — from-scratch GPT in NumPy"
+	@echo ""
+	@echo "  make setup       create .venv and install requirements"
+	@echo "  make data        download + tokenise the corpus"
+	@echo "  make test        gradient checks + training smoke test"
+	@echo "  make train       full training run (~1h on 2 CPU cores)"
+	@echo "  make train-fast  short run for demos (~6 min)"
+	@echo "  make sample      sample text from the checkpoint"
+	@echo "  make serve       run the Flask website on :5000"
+
+setup:
+	python3 -m venv .venv
+	.venv/bin/pip install -r requirements.txt
+
+data:
+	$(PY) scripts/prepare_data.py
+
+test:
+	$(PY) tests/test_minigpt.py
+
+train:
+	$(PY) scripts/train.py --preset nano --max-steps 3000
+
+train-fast:
+	$(PY) scripts/train.py --preset nano --max-steps 300 --eval-interval 100 \
+		--log-interval 20 --out checkpoints/gpt_nano_fast.npz
+
+sample:
+	$(PY) scripts/sample.py --prompt "ROMEO:" --tokens 250
+
+serve:
+	$(PY) webapp/app.py

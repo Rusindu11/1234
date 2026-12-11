@@ -1,0 +1,162 @@
+# miniGPT — මුල සිටම හදපු AI model එකක් (+ website)
+
+A GPT-2 style language model written **from scratch in NumPy** — autograd engine,
+transformer, tokeniser, AdamW optimiser and training loop — plus a Flask website
+where you can chat with the trained checkpoint and watch the training curves.
+
+No PyTorch. No JAX. No TensorFlow. No model API keys. Everything is ~1,900 lines
+of readable Python that you can follow from `Tensor.backward()` to
+`model.generate()`.
+
+සිංහලෙන් කෙටියෙන්: tokenizer එකේ ඉඳන් attention, backpropagation, optimizer සහ
+website එක දක්වා ඔක්කොම මේ repo එකේ පේළියෙන් පේළිය ලියලා තියෙනවා. කිසිම
+deep-learning library එකක් පාවිච්චි කරලා නැහැ.
+
+---
+
+## Live preview
+
+```
+make setup      # .venv + numpy + flask
+make data       # download Tiny Shakespeare, byte-tokenise it
+make train      # ~1 hour on 2 CPU cores (or: make train-fast)
+make serve      # http://localhost:5000
+```
+
+The site has two pages:
+
+| Page | What it does |
+| --- | --- |
+| `/` | Playground — prompt the model, tune temperature / top-k / top-p / seed, see live stats |
+| `/training` | Dashboard — loss curves, LR schedule, model config, exact commands to retrain |
+
+The Flask app reloads `checkpoints/train_history.json` every 15 s, so you can
+watch a training run progress in the browser while it trains in another terminal.
+
+---
+
+## What is inside
+
+```
+minigpt/
+  tensor.py      autograd engine: Tensor + 20 ops, fused softmax / cross-entropy /
+                 layer-norm / GELU kernels, no-grad mode, dtype tracking
+  nn.py          Module system, Linear, Embedding, LayerNorm, Dropout,
+                 AdamW with decoupled weight decay + cosine LR schedule
+  model.py       GPT-2 style decoder: causal multi-head attention,
+                 pre-LN blocks, GELU MLP, tied embeddings, sampler
+  tokenizer.py   byte-level (256 vocab, never OOV) + char-level tokenisers
+  data.py        memory-mapped token datasets with train/val splits
+scripts/
+  prepare_data.py  download + tokenise a corpus
+  train.py         training loop (grad clip, cosine LR, eval, checkpoints, samples)
+  sample.py        CLI text generation
+webapp/            Flask app, templates, CSS, JS (Sinhala + English UI)
+api/index.py       Vercel serverless entrypoint
+tests/             numerical gradient checks + end-to-end smoke test
+```
+
+### Architecture (nano preset)
+
+| | |
+| --- | --- |
+| Layers / heads / width | 4 / 4 / 128 |
+| Context window | 128 tokens |
+| Vocabulary | 256 (UTF-8 bytes) |
+| Parameters | **0.84 M** (tied embeddings) |
+| Training | 3,000 steps × 24 × 128 tokens ≈ 9.2 M tokens (~3 epochs) |
+| Hardware | CPU only, 2 cores |
+
+---
+
+## The parts worth reading
+
+**1. Autograd (`minigpt/tensor.py`)**
+
+Forward ops build a graph of closures; `backward()` topologically sorts the graph
+and walks it once, accumulating each node's gradient *before* calling its
+closure (this is what makes diamond-shaped sub-graphs safe — sharing `embedding`
+between the input lookup and the output projection is exactly that case).
+The graph is freed as the walk proceeds to break reference cycles.
+
+```python
+x = Tensor([[1.0, 2.0], [3.0, 4.0]], requires_grad=True)
+loss = (x * x).sum()
+loss.backward()
+print(x.grad)          # [[2. 4.] [6. 8.]]
+```
+
+**2. Numerical verification (`tests/test_minigpt.py`)**
+
+Every primitive, every fused kernel and a whole transformer block are checked
+against central finite differences in float64:
+
+```
+PASS  wpe.weight(2, 6)     analytic=-0.050870 numeric=-0.050870
+PASS  h0.attn.c_proj.bias(6,) analytic=-0.142565 numeric=-0.142565
+PASS  loss more than halved   (5.551 -> 0.305)
+✅ all checks passed
+```
+
+**3. Causality**
+
+`CausalSelfAttention` masks the upper triangle of the attention scores with
+`-1e9` before the softmax, so position *t* can only attend to ≤ *t*.
+
+**4. Sampling**
+
+Temperature, top-k, nucleus (top-p) sampling and an optional repetition
+penalty, all in `GPT.generate` with a seeded NumPy generator for reproducibility.
+
+---
+
+## Train on your own text
+
+```bash
+# any UTF-8 file works — English, Sinhala, code, song lyrics...
+python scripts/prepare_data.py --input my_text.txt --name mine
+python scripts/train.py --data-name mine --out checkpoints/gpt_mine.npz --max-steps 2000
+```
+
+Because the tokeniser is byte-level, Sinhala text trains without any vocabulary
+work — the model simply spends more tokens per character.
+
+### Presets
+
+| preset | layers | heads | width | block | notes |
+| --- | --- | --- | --- | --- | --- |
+| `nano` | 4 | 4 | 128 | 128 | ~1 h on 2 CPU cores, the demo checkpoint |
+| `mini` | 6 | 6 | 192 | 192 | ~3 h, noticeably better English |
+| `small` | 6 | 6 | 384 | 256 | needs a GPU-sized budget; NumPy will crawl |
+
+Speed on this machine: **~2.5 k tokens/s** training, ~16 ms per generated token.
+
+---
+
+## Deploy to Vercel
+
+`vercel.json` + `api/index.py` are included. The function loads the checkpoint
+from `checkpoints/` at cold start (npz files over ~4 MB must be committed or
+pulled from object storage, as Vercel functions have a 250 MB bundle limit).
+
+```bash
+vercel deploy
+```
+
+---
+
+## Honest limitations
+
+* **0.84 M parameters trained on 1 MB of Shakespeare** — this is a teaching
+  model. It writes plausible Elizabethan-ish English for a few lines, then
+  drifts. It cannot answer questions, do maths, or speak Sinhala fluently
+  (Sinhala is *possible* with the byte tokeniser, just far outside its budget).
+* No KV-cache: each generated token re-runs the whole prefix.
+  With a 128-token context that costs ~16 ms/token on this CPU.
+* Training is float32 and single-threaded outside BLAS; no mixed precision.
+
+If you want a bigger model, the code does not change — only `GPTConfig` does.
+
+## License
+
+MIT (see `LICENSE`). Tiny Shakespeare corpus: public domain.
