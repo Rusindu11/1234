@@ -204,6 +204,10 @@ main { max-width: 1180px; margin: 0 auto; padding: clamp(24px, 5vw, 56px) clamp(
   margin-top: 4px; flex-wrap: wrap;
 }
 .src-lang { color: var(--accent-2); }
+.domain-trading { color: #fbbf24; }
+.domain-github { color: #22d3ee; }
+.domain-shakespeare { color: #a78bfa; }
+.domain-card { border-color: rgba(34, 211, 238, 0.25); background: rgba(34, 211, 238, 0.04); }
 .src-skeleton {
   height: 74px; border-radius: 12px; border: 1px solid var(--line);
   background: linear-gradient(90deg, rgba(255,255,255,0.03), rgba(255,255,255,0.07), rgba(255,255,255,0.03));

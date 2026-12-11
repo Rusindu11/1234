@@ -4,18 +4,23 @@
 {% block content %}
 <section class="hero">
   <p class="eyebrow">Autograd සිට sampling දක්වා · පේළි 2,300ක් පමණ</p>
-  <h1>මුල සිටම හදපු <span class="grad">AI models</span> දෙකක් එක්ක කතා කරන්න</h1>
+  <h1>මුල සිටම හදපු <span class="grad">එකම AI model</span> එකක් එක්ක කතා කරන්න</h1>
   <p class="lede">
     මේක ChatGPT වගේ නෑ — මේක <strong>මේ repo එකේම</strong> ලියපු GPT-2 ටයිප්
     transformer එකක්. Tokenizer, attention, backpropagation, AdamW optimizer
     ඔක්කොම <span class="mono">numpy</span> වලින් පේළියෙන් පේළිය ලියලා තියෙනවා.
   </p>
   <p class="lede subtle">
-    ⚠️ ඇත්තටම කියනවා නම්: මේක <strong>0.84M parameter</strong> පොඩි model එකක්,
-    train වෙලා තියෙන්නේ 1 MB Shakespeare text වලින් විතරයි. ඒ නිසා මේක
-    "ප්‍රශ්නවලට උත්තර දෙන" chatbot එකක් නෙවෙයි — එයා කරන්නේ ඔයා දෙන
-    අකුරු වලින් පටන් ගෙන <em>Shakespeare වගේ</em> text එකක් ලියන එක.
-    උදා: <span class="mono">ROMEO:</span> කියලා දීලා බලන්න.
+    ⚠️ ඇත්තටම කියනවා නම්: මේක <strong>2.76M parameter</strong> පොඩි model එකක්.
+    කලින් තිබුණු Shakespeare model එකයි GitHub code model එකයි දැන්
+    <strong>එකම model එකකට</strong> එකතු කරලා, ඒකට ඔයාගේ
+    <strong>trading data</strong> එකත් දාලා තියෙනවා — මුළු corpus එක
+    <strong>18.8 MB</strong> (Shakespeare + GitHub repos 84 + trading documents,
+    licensed trading repos, සහ market-data tables).
+    ඒ නිසා මේක "ප්‍රශ්නවලට උත්තර දෙන" chatbot එකක් නෙවෙයි — එයා දන්නේ
+    ඔයා දෙන පටන් ගැනීමෙන් <em>ඒ වගේම</em> text එකක් ලියන එක විතරයි.
+    උදා: <span class="mono">def softmax(x):</span> හෝ
+    <span class="mono">timestamp,open,high,low,close,volume</span> කියලා දීලා බලන්න.
   </p>
   <div class="hero-stats" id="hero-stats">
     <div class="stat"><span class="stat-value" data-stat="params">—</span><span class="stat-label">parameters</span></div>
@@ -138,10 +143,14 @@
 <section class="panel wide" id="sources-panel">
   <h2>Training data ආවේ කොහෙන්ද</h2>
   <p class="muted small" id="sources-intro">
-    GitHub API එකෙන් ලබාගත්, permissive licence (MIT / Apache-2.0 / BSD / ISC / MPL-2.0)
-    ඇති, වැඩිම stars තියෙන repositories වලින්. හැම file එකක්ම සහ මුළු manifest එකම
-    <span class="mono">data/github/manifest.json</span> එකේ තියෙනවා — ඔයාට ඒක බලලා
-    හරියටම මොන data වලින්ද train වුණේ කියලා check කරන්න පුළුවන්.
+    Model එක train වුණේ <strong>domain තුනකින්</strong>: (1) Tiny Shakespeare,
+    (2) GitHub API එකෙන් ගත්ත permissive licence (MIT / Apache-2.0 / BSD / ISC / MPL-2.0)
+    ඇති, වැඩිම stars තියෙන repositories 84, සහ (3) ඔයාගේ <strong>trading data</strong> —
+    CSE audit report, Binance bot guide, trading architecture docs,
+    licensed trading repositories, සහ OHLCV / trade-log tables.
+    හැම මූලාශ්‍රයක්ම <span class="mono">data/combined/manifest.json</span>,
+    <span class="mono">data/github/manifest.json</span>,
+    <span class="mono">data/trading/manifest.json</span> එකේ තියෙනවා.
   </p>
   <div class="sources-grid" id="sources-grid">
     <div class="src-skeleton"></div><div class="src-skeleton"></div><div class="src-skeleton"></div>

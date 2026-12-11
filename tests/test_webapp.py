@@ -39,16 +39,15 @@ def main() -> None:
 
     import app as webapp  # noqa: E402
 
-    # point the "shakespeare" slot at the freshly written test checkpoint
-    webapp.REGISTRY["shakespeare"]["file"] = tmp_model
-    webapp.REGISTRY["shakespeare"]["history"] = os.path.join(ROOT, "checkpoints", "train_history.json")
-    webapp.service.load("shakespeare")
+    # point the (single) "unified" slot at the freshly written test checkpoint
+    webapp.REGISTRY["unified"]["file"] = tmp_model
+    webapp.REGISTRY["unified"]["history"] = os.path.join(ROOT, "checkpoints", "train_history.json")
+    webapp.service.load("unified")
 
     client = webapp.app.test_client()
 
     for path in ("/", "/training", "/api/status", "/api/health", "/api/models",
-                 "/api/sources?model=code", "/api/sources?model=shakespeare",
-                 "/static/style.css", "/static/app.js"):
+                 "/api/sources", "/static/style.css", "/static/app.js"):
         res = client.get(path)
         check(f"GET {path}", res.status_code == 200, f"({res.status_code})")
 
@@ -87,10 +86,25 @@ def main() -> None:
           f"({clamped.status_code})")
 
     models = client.get("/api/models").get_json()["models"]
-    check("registry lists both models", {m["key"] for m in models} == {"code", "shakespeare"})
-    if not os.path.exists(webapp.REGISTRY["code"]["file"]):
-        check("unavailable model returns 503",
-              client.post("/api/generate", json={"model": "code", "prompt": "x"}).status_code == 503)
+    check("registry serves exactly one model",
+          {m["key"] for m in models} == {"unified"}, f"({[m['key'] for m in models]})")
+
+    # the merged model must see every domain of the corpus
+    sources = client.get("/api/sources").get_json()
+    check("sources list the merged domains", bool(sources.get("available")))
+    check("sources include trading data",
+          any(d.get("domain") == "trading" for d in sources.get("domains", [])),
+          f"({[d.get('domain') for d in sources.get('domains', [])]})")
+    check("sources include the trading documents",
+          any("binance" in (d.get("name") or "").lower() or "cse" in (d.get("name") or "").lower()
+              for d in sources.get("trading_documents", [])))
+
+    # an unavailable checkpoint must 503 rather than 500
+    real_file = webapp.REGISTRY["unified"]["file"]
+    webapp.REGISTRY["unified"]["file"] = os.path.join(ROOT, "checkpoints", "_nope.npz")
+    check("unavailable model returns 503",
+          client.post("/api/generate", json={"model": "unified", "prompt": "x"}).status_code == 503)
+    webapp.REGISTRY["unified"]["file"] = real_file
     check("unknown model rejected",
           client.post("/api/generate", json={"model": "nope", "prompt": "x"}).status_code == 400)
 

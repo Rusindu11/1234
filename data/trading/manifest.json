@@ -1,0 +1,144 @@
+{
+  "created": "2026-12-11T21:50:20Z",
+  "sources": [
+    {
+      "name": "cse_audit_report.txt",
+      "origin": "local / connected apps (Google Drive export)",
+      "bytes": 16879,
+      "kind": "prose"
+    },
+    {
+      "name": "binance_bot_guide.txt",
+      "origin": "local / connected apps (Google Drive export)",
+      "bytes": 21461,
+      "kind": "prose"
+    },
+    {
+      "name": "neuraltrader_docs.txt",
+      "origin": "local / connected apps (Google Drive export)",
+      "bytes": 11192,
+      "kind": "prose"
+    },
+    {
+      "name": "trader_ui_signals.txt",
+      "origin": "local / connected apps (Google Drive export)",
+      "bytes": 1938,
+      "kind": "prose"
+    },
+    {
+      "name": "synthetic market data",
+      "origin": "synthetic/90 rows per symbol+timeframe",
+      "files": 33,
+      "bytes": 264629,
+      "kind": "market-data"
+    },
+    {
+      "repo": "quantopian/zipline",
+      "language": "mixed",
+      "license": "Apache-2.0",
+      "stars": 20313,
+      "files": 35,
+      "bytes": 203545,
+      "url": "https://github.com/quantopian/zipline"
+    },
+    {
+      "repo": "Jakeschincariol/day-trader-skill",
+      "language": "mixed",
+      "license": "MIT",
+      "stars": 11788,
+      "files": 22,
+      "bytes": 254648,
+      "url": "https://github.com/Jakeschincariol/day-trader-skill"
+    },
+    {
+      "repo": "AI4Finance-Foundation/FinRL",
+      "language": "mixed",
+      "license": "MIT",
+      "stars": 17291,
+      "files": 24,
+      "bytes": 249660,
+      "url": "https://github.com/AI4Finance-Foundation/FinRL"
+    },
+    {
+      "repo": "TauricResearch/TradingAgents",
+      "language": "mixed",
+      "license": "Apache-2.0",
+      "stars": 126094,
+      "files": 40,
+      "bytes": 258910,
+      "url": "https://github.com/TauricResearch/TradingAgents"
+    },
+    {
+      "repo": "OpenByteInc/QuantDinger",
+      "language": "mixed",
+      "license": "Apache-2.0",
+      "stars": 14332,
+      "files": 16,
+      "bytes": 242198,
+      "url": "https://github.com/OpenByteInc/QuantDinger"
+    },
+    {
+      "repo": "dogecoin/dogecoin",
+      "language": "mixed",
+      "license": "MIT",
+      "stars": 15200,
+      "files": 55,
+      "bytes": 253391,
+      "url": "https://github.com/dogecoin/dogecoin"
+    },
+    {
+      "repo": "microsoft/qlib",
+      "language": "mixed",
+      "license": "MIT",
+      "stars": 50997,
+      "files": 70,
+      "bytes": 252752,
+      "url": "https://github.com/microsoft/qlib"
+    },
+    {
+      "repo": "myhhub/stock",
+      "language": "mixed",
+      "license": "Apache-2.0",
+      "stars": 15630,
+      "files": 37,
+      "bytes": 261952,
+      "url": "https://github.com/myhhub/stock"
+    },
+    {
+      "repo": "HKUDS/Vibe-Trading",
+      "language": "mixed",
+      "license": "MIT",
+      "stars": 39965,
+      "files": 15,
+      "bytes": 195756,
+      "url": "https://github.com/HKUDS/Vibe-Trading"
+    },
+    {
+      "repo": "ZhuLinsen/daily_stock_analysis",
+      "language": "mixed",
+      "license": "MIT",
+      "stars": 77160,
+      "files": 26,
+      "bytes": 261116,
+      "url": "https://github.com/ZhuLinsen/daily_stock_analysis"
+    }
+  ],
+  "synthetic": true,
+  "notes": [
+    "Local documents come from the account's Google Drive exports via the Drive connector (no live exchange feed exists in this environment).",
+    "OHLCV + trade tables are seeded synthetic records: they teach the data format, not real prices."
+  ],
+  "license_policy": [
+    "0bsd",
+    "apache-2.0",
+    "bsd-2-clause",
+    "bsd-3-clause",
+    "cc0-1.0",
+    "isc",
+    "mit",
+    "mpl-2.0",
+    "unlicense"
+  ],
+  "corpus_bytes": 2865270,
+  "documents": 372
+}

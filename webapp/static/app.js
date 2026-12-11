@@ -14,9 +14,7 @@ function promptFor(modelKey) {
   const spec = REGISTRY[modelKey] || {};
   if (!spec.placeholder) {
     spec.placeholder =
-      modelKey === "code"
-        ? "def train(model, data):\n    # mehe code likanna…"
-        : "ROMEO:\n\nShakespeare text ekakin patan ganna…";
+      "def train(model, data):\n    # code, trading table ekak hari Romeo line ekak…";
   }
   return spec.placeholder;
 }
@@ -76,6 +74,19 @@ function bindModelSwitch() {
 
 /* -------------------------------------------------- training-data sources */
 let sourcesLoadedFor = null;
+
+function domainChip(domain) {
+  const labels = {
+    shakespeare: "Shakespeare",
+    github: "GitHub code",
+    "github-code": "GitHub code",
+    trading: "Trading data",
+    "trading-code": "Trading repos",
+  };
+  const cls = domain.startsWith("trading") ? "trading" : domain.replace("-code", "");
+  return `<span class="src-lang domain-${cls}">${escapeHtml(labels[domain] || domain)}</span>`;
+}
+
 async function loadSources(modelKey) {
   const grid = $("#sources-grid");
   if (!grid || sourcesLoadedFor === modelKey) return;
@@ -89,33 +100,68 @@ async function loadSources(modelKey) {
       if (foot) foot.textContent = "";
       return;
     }
-    const top = (data.sources || []).slice(0, 9);
-    grid.innerHTML = top
-      .map(
-        (src) => `
-        <a class="src-card" href="${src.url}" target="_blank" rel="noopener">
+    const cards = [];
+    for (const dom of data.domains || []) {
+      const mb = (dom.bytes / 1024 / 1024).toFixed(2);
+      cards.push(`
+        <div class="src-card domain-card">
+          <span class="src-head"><b>${escapeHtml(dom.domain)}</b>
+            <span class="src-stars">${mb} MB</span></span>
+          <span class="src-owner">${escapeHtml(dom.path || "")}</span>
+          <span class="src-meta">
+            <span class="src-lang">${dom.documents || 0} documents</span>
+            <span>merged corpus</span>
+          </span>
+        </div>`);
+    }
+    for (const doc of data.trading_documents || []) {
+      cards.push(`
+        <div class="src-card">
+          <span class="src-head"><b>${escapeHtml(truncate(doc.name, 34))}</b>
+            <span class="src-stars">${((doc.bytes || 0) / 1024).toFixed(0)} KB</span></span>
+          <span class="src-owner">${escapeHtml(doc.origin || "your documents")}</span>
+          <span class="src-meta">
+            ${domainChip("trading")}
+            <span>${escapeHtml(doc.kind || "prose")}</span>
+          </span>
+        </div>`);
+    }
+    for (const src of (data.sources || []).slice(0, 6)) {
+      const name = src.repo || src.name || "";
+      const [owner, repo] = name.includes("/") ? name.split("/") : ["", name];
+      cards.push(`
+        <a class="src-card" href="${src.url || "#"}" target="_blank" rel="noopener">
           <span class="src-head">
-            <b>${escapeHtml(src.repo.split("/")[1])}</b>
+            <b>${escapeHtml(repo)}</b>
             <span class="src-stars">★ ${fmt.num(src.stars)}</span>
           </span>
-          <span class="src-owner">${escapeHtml(src.repo.split("/")[0])}</span>
+          <span class="src-owner">${escapeHtml(owner)}</span>
           <span class="src-meta">
-            <span class="src-lang">${escapeHtml(src.language || "")}</span>
+            ${domainChip(src.domain || "github-code")}
             <span>${escapeHtml(src.license || "")}</span>
-            <span>${(src.bytes / 1024).toFixed(0)} KB</span>
+            <span>${((src.bytes || 0) / 1024).toFixed(0)} KB</span>
           </span>
-        </a>`
-      )
-      .join("");
+        </a>`);
+    }
+    grid.innerHTML = cards.join("");
     if (foot) {
-      foot.textContent =
-        `${data.repos} repositories · ${(data.corpus_bytes / 1024 / 1024).toFixed(1)} MB of text · ` +
-        `${data.files.toLocaleString()} files · licences: ${(data.license_policy || []).join(", ")}` +
-        (data.created ? ` · collected ${data.created}` : "");
+      const parts = [];
+      if (data.corpus_bytes) parts.push(`${(data.corpus_bytes / 1024 / 1024).toFixed(1)} MB merged corpus`);
+      if (data.documents) parts.push(`${data.documents.toLocaleString()} documents`);
+      if (data.repos) parts.push(`${data.repos} GitHub repos`);
+      if (data.files) parts.push(`${data.files.toLocaleString()} files`);
+      if (data.trading_synthetic) parts.push("market tables are synthetic (format teaching, not live prices)");
+      if ((data.license_policy || []).length) parts.push(`licences: ${data.license_policy.join(", ")}`);
+      foot.textContent = parts.join(" · ");
     }
   } catch (err) {
     grid.innerHTML = `<p class="muted small">මූලාශ්‍ර load කරන්න බැරි වුණා: ${escapeHtml(err.message)}</p>`;
   }
+}
+
+function truncate(text, max) {
+  const s = String(text || "");
+  return s.length > max ? s.slice(0, max - 1) + "…" : s;
 }
 
 /* ------------------------------------------------------------------ toast */

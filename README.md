@@ -1,14 +1,26 @@
 # miniGPT — මුල සිටම හදපු AI model එකක් (+ website)
 
-Two GPT-2 style language models written **from scratch in NumPy** — autograd
+One GPT-2 style language model written **from scratch in NumPy** — autograd
 engine, transformer, tokeniser, AdamW optimiser and training loop — plus a Flask
-website where you can switch between the checkpoints and watch the training
-curves.
+website that serves it and shows the training curves.
+
+**The model is a merge of everything this project trained on.** The two earlier
+single-domain runs (Shakespeare, GitHub code) were folded into one corpus, and
+the trading material was added to it:
+
+| domain | what it is | bytes |
+| --- | --- | --- |
+| Shakespeare | Tiny Shakespeare (public domain) | 1.1 MB |
+| GitHub code | 84 top-starred repositories, 6 languages | 14.8 MB |
+| **Trading** | your documents, licensed trading repos, market-data tables | 2.9 MB |
+| **merged corpus** | `data/combined/corpus.txt` | **18.8 MB** |
 
 | model | trained on | params | val loss |
 | --- | --- | --- | --- |
-| **GitHub code** | 84 top-starred repositories, 6 languages, 14.7 MB (`data/github/`) | 2.74 M | 1.938 |
-| **Shakespeare** | Tiny Shakespeare, 1.1 MB | 0.84 M | 1.864 |
+| **Unified** | the 18.8 MB merged corpus above | 2.76 M | see below |
+
+The single-domain checkpoints (`checkpoints/gpt_nano.npz`, `gpt_github.npz`) are
+still in the repo for comparison, but the site serves the unified model only.
 
 No PyTorch. No JAX. No TensorFlow. No model API keys. Everything is ~2,300 lines
 of readable Python (plus a small Flask front-end) that you can follow from
@@ -33,11 +45,11 @@ The site has two pages:
 
 | Page | What it does |
 | --- | --- |
-| `/` | Playground — pick a model (GitHub code / Shakespeare), prompt it, tune temperature / top-k / top-p / seed, and see where the training data came from |
-| `/training` | Dashboard — per-model loss curves, LR schedule, model config, exact commands to retrain |
+| `/` | Playground — prompt the model, tune temperature / top-k / top-p / repetition penalty / n-gram block / seed, and see all three data domains it was trained on |
+| `/training` | Dashboard — loss curve, LR schedule, model config, exact commands to retrain |
 
-The Flask app reloads `checkpoints/train_history.json` every 15 s, so you can
-watch a training run progress in the browser while it trains in another terminal.
+The Flask app picks up `checkpoints/gpt_unified.npz` and its history file the
+moment they change, so you can watch a training run progress in the browser.
 
 ---
 
@@ -56,6 +68,9 @@ minigpt/
 scripts/
   prepare_data.py  download + tokenise a corpus
   fetch_github.py  build a training corpus from top GitHub repos (+ manifest)
+  fetch_trading.py build the trading corpus: your documents + licensed trading
+                   repos + synthetic OHLCV/trade tables (+ manifest)
+  merge_corpora.py merge Shakespeare + GitHub + trading into one corpus
   train.py         training loop (grad clip, cosine LR, eval, checkpoints, samples)
   sample.py        CLI text generation
 webapp/            Flask app, templates, CSS, JS (Sinhala + English UI)
@@ -63,7 +78,23 @@ api/index.py       Vercel serverless entrypoint
 tests/             numerical gradient checks + end-to-end smoke test
 ```
 
-### Model 1 — GitHub code (bundled checkpoint)
+### The unified model (bundled checkpoint)
+
+Trained once, from scratch, on the merged 18.8 MB corpus — Shakespeare + code +
+trading, shuffled together so no domain dominates a single batch.
+
+| metric | value |
+| --- | --- |
+| Architecture | 6 layers / 6 heads / 192 wide, block 192 (the `mini` preset) |
+| Parameters | 2.76 M (tied embeddings) |
+| Steps | 2,800 × batch 16 × 192 tokens ≈ 8.6 M tokens |
+| Corpus | 18.8 MB → 17.9 M train / 0.94 M val byte tokens |
+| Checkpoint | `checkpoints/gpt_unified.npz` |
+| Training log | `checkpoints/train_history_unified.json` |
+
+The two earlier domain-specific runs, kept for comparison:
+
+### Model 1 — GitHub code (previous run)
 
 | metric | value |
 | --- | --- |
@@ -103,9 +134,38 @@ data/github/README.md        licence notes + how to rebuild
 Every source repository is listed in the manifest and shown on the website's
 home page ("Training data ආවේ කොහෙන්ද"), so the data provenance is auditable.
 
-### Model 2 — Shakespeare (bundled checkpoint)
+### Trading data (the third domain)
 
-This repo ships the weights of the demo run, so the website works right away:
+The trading corpus is built by `scripts/fetch_trading.py` and merged in by
+`scripts/merge_corpora.py`:
+
+| source | what it contributes |
+| --- | --- |
+| `data/trading/sources/cse_audit_report.txt` | your Colombo Stock Exchange report, 2019–2026 (ASPI closes, turnover, market cap, sector moves, analysis notes) |
+| `data/trading/sources/binance_bot_guide.txt` | your Binance bot build guide (spot/futures, risk controls, deployment) |
+| `data/trading/sources/neuraltrader_docs.txt` | `neuraltrader_ai` architecture, safety and deployment docs |
+| `data/trading/sources/trader_ui_signals.txt` | the BUY/SELL/HOLD signal text, indicator readings and risk rationale from your trading UI |
+| 10 GitHub repositories | permissively licensed trading code — `zipline`, `FinRL`, `qlib`, `TradingAgents`, `Vibe-Trading`, `QuantDinger`, `daily_stock_analysis`, … (see `data/trading/manifest.json`) |
+| synthetic tables | 30 OHLCV tables (5 pairs × 6 timeframes, with RSI/EMA/ATR columns), 120 closed trades in CSV + JSONL, and a risk-event log |
+
+**Honest labelling:** the OHLCV and trade tables are generated with a seeded
+random walk. They teach the model the *shape* of a candle table and a trade log
+(`timestamp,open,high,low,close,volume,…`), not real prices — there is no live
+exchange feed in this environment. Every number that came from your own
+documents is verbatim in `data/trading/sources/`.
+
+```bash
+python scripts/fetch_trading.py                          # documents + synthetic tables
+python scripts/fetch_trading.py --repos --target-mb 2.5  # + licensed trading repos
+python scripts/merge_corpora.py                          # -> data/combined/corpus.txt
+python scripts/prepare_data.py --input data/combined/corpus.txt --name combined --val-fraction 0.05
+python scripts/train.py --preset mini --n-embd 192 --block-size 192 --batch-size 16 \
+    --max-steps 2800 --data-name combined --out checkpoints/gpt_unified.npz
+```
+
+### Model 2 — Shakespeare (previous run)
+
+This was the original demo run; it is no longer served by the website.
 
 | metric | value |
 | --- | --- |

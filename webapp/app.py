@@ -38,39 +38,26 @@ def _checkpoint(filename: str) -> str:
 # draws; ``prompts`` are one-click examples for the playground.
 # ---------------------------------------------------------------------------
 REGISTRY: dict[str, dict] = {
-    "code": {
-        "label": "GitHub code",
-        "subtitle": "84 popular repos · Python, JS, TS, Go, Rust, Java",
-        "file": _checkpoint("gpt_github.npz"),
-        "tokenizer": os.path.join(REPO_ROOT, "data", "github_tokenizer.json"),
-        "history": _checkpoint("train_history_github.json"),
+    # One model, one corpus: Shakespeare prose + GitHub code + trading data.
+    # The two earlier single-domain checkpoints are still in checkpoints/ for
+    # comparison, but the site serves the merged model only.
+    "unified": {
+        "label": "Unified model",
+        "subtitle": "Shakespeare + 84 GitHub repos + trading data · 18.8 MB",
+        "file": _checkpoint("gpt_unified.npz"),
+        "tokenizer": os.path.join(REPO_ROOT, "data", "combined_tokenizer.json"),
+        "history": _checkpoint("train_history_unified.json"),
         "accent": "#22d3ee",
-        "sampling": {"temperature": 0.55, "top_k": 25, "top_p": 0.9,
-                     "max_tokens": 220, "repetition_penalty": 1.15,
+        "sampling": {"temperature": 0.6, "top_k": 30, "top_p": 0.92,
+                     "max_tokens": 220, "repetition_penalty": 1.12,
                      "no_repeat_ngram": 3},
         "prompts": [
-            "def train(model, data):\n",
-            "const [state, setState] = useState(",
-            "func main() {\n",
-            "use std::collections::HashMap;\n\npub fn ",
             "import numpy as np\n\ndef softmax(x):\n",
-        ],
-    },
-    "shakespeare": {
-        "label": "Shakespeare",
-        "subtitle": "Tiny Shakespeare · 1.1 MB of plays",
-        "file": _checkpoint("gpt_nano.npz"),
-        "tokenizer": os.path.join(REPO_ROOT, "data", "shakespeare_tokenizer.json"),
-        "history": _checkpoint("train_history.json"),
-        "accent": "#a78bfa",
-        "sampling": {"temperature": 0.75, "top_k": 40, "top_p": 0.95,
-                     "max_tokens": 220, "repetition_penalty": 1.05,
-                     "no_repeat_ngram": 4},
-        "prompts": [
+            "def train(model, data):\n",
+            "BTCUSDT,1h,RSI 62.4 neutral-bullish crossover, MACD histogram ",
+            "timestamp,open,high,low,close,volume\n",
             "ROMEO:\n",
-            "To be, or not to be, that is the question:\n",
-            "JULIET:\nO Romeo, Romeo! wherefore art thou",
-            "All the world's a stage,\nAnd all the men and women merely",
+            "signal: BUY  pair: BTC/USDT  confidence: ",
         ],
     },
 }
@@ -83,7 +70,7 @@ def _initial_default() -> str:
     for key, spec in REGISTRY.items():
         if os.path.exists(spec["file"]):
             return key
-    return "code"
+    return "unified"
 
 
 DEFAULT_MODEL = _initial_default()
@@ -339,40 +326,69 @@ def api_reload():
 
 @app.get("/api/sources")
 def api_sources():
-    """Where the training text came from (GitHub manifest or the bundled corpus)."""
-    key = request.args.get("model") or service.key or DEFAULT_MODEL
-    if key == "code":
-        path = os.path.join(REPO_ROOT, "data", "github", "manifest.json")
-        if os.path.exists(path):
-            try:
-                with open(path, encoding="utf-8") as fh:
-                    data = json.load(fh)
-                data["available"] = True
-                return jsonify(data)
-            except (json.JSONDecodeError, OSError) as exc:
-                return jsonify({"available": False, "message": str(exc)})
+    """Where the training text came from: every domain of the merged corpus."""
+    # One model now, so the answer no longer depends on the requested key.
+    data: dict = {"available": True, "domains": [], "sources": [],
+                  "license_policy": []}
+    merged = os.path.join(REPO_ROOT, "data", "combined", "manifest.json")
+    if os.path.exists(merged):
+        try:
+            with open(merged, encoding="utf-8") as fh:
+                m = json.load(fh)
+            data["corpus_bytes"] = m.get("corpus_bytes")
+            data["documents"] = m.get("documents")
+            data["created"] = m.get("created")
+            data["domains"] = [
+                {"domain": name, **info} for name, info in (m.get("domains") or {}).items()
+            ]
+        except (json.JSONDecodeError, OSError):
+            pass
+
+    github = os.path.join(REPO_ROOT, "data", "github", "manifest.json")
+    if os.path.exists(github):
+        try:
+            with open(github, encoding="utf-8") as fh:
+                gh = json.load(fh)
+            data["repos"] = gh.get("repos")
+            data["files"] = gh.get("files")
+            data["license_policy"] = gh.get("license_policy") or []
+            for src in (gh.get("sources") or [])[:9]:
+                data["sources"].append({**src, "domain": "github-code"})
+        except (json.JSONDecodeError, OSError) as exc:
+            data["github_error"] = str(exc)
+
+    trading = os.path.join(REPO_ROOT, "data", "trading", "manifest.json")
+    if os.path.exists(trading):
+        try:
+            with open(trading, encoding="utf-8") as fh:
+                tr = json.load(fh)
+            data["trading_synthetic"] = tr.get("synthetic")
+            data["trading_notes"] = tr.get("notes") or []
+            for src in tr.get("sources") or []:
+                if src.get("repo"):
+                    data["sources"].append({
+                        "repo": src["repo"],
+                        "language": src.get("language") or "mixed",
+                        "license": src.get("license"),
+                        "stars": src.get("stars"),
+                        "bytes": src.get("bytes"),
+                        "url": src.get("url"),
+                        "domain": "trading-code",
+                    })
+            data["trading_documents"] = [
+                {"name": s["name"], "kind": s.get("kind"),
+                 "bytes": s.get("bytes"), "origin": s.get("origin")}
+                for s in (tr.get("sources") or []) if s.get("name") and not s.get("repo")
+            ]
+        except (json.JSONDecodeError, OSError) as exc:
+            data["trading_error"] = str(exc)
+
+    if not os.path.exists(merged) and not data["sources"]:
         return jsonify({
             "available": False,
-            "message": "manifest නැහැ — scripts/fetch_github.py එක run කරන්න.",
+            "message": "manifest නැහැ — scripts/merge_corpora.py එක run කරන්න.",
         })
-    return jsonify({
-        "available": True,
-        "repo": "karpathy/char-rnn (tinyshakespeare)",
-        "url": "https://github.com/karpathy/char-rnn/tree/master/data/tinyshakespeare",
-        "repos": 1,
-        "files": 1,
-        "corpus_bytes": 1115394,
-        "license_policy": ["public domain"],
-        "created": "1996 (Project Gutenberg edition)",
-        "sources": [{
-            "repo": "karpathy/char-rnn",
-            "language": "text",
-            "license": "public domain",
-            "stars": 11400,
-            "bytes": 1115394,
-            "url": "https://github.com/karpathy/char-rnn/tree/master/data/tinyshakespeare",
-        }],
-    })
+    return jsonify(data)
 
 
 @app.get("/api/history")

@@ -1,0 +1,26 @@
+{
+  "created": "2026-12-11T21:51:39Z",
+  "corpus_bytes": 18831463,
+  "documents": 646,
+  "domains": {
+    "shakespeare": {
+      "path": "data/corpus.txt",
+      "documents": 28,
+      "bytes": 1115394
+    },
+    "github": {
+      "path": "data/github/corpus.txt",
+      "documents": 246,
+      "bytes": 14827982
+    },
+    "trading": {
+      "path": "data/trading/corpus.txt",
+      "documents": 372,
+      "bytes": 2864642
+    }
+  },
+  "notes": [
+    "One corpus for one model: Shakespeare prose + GitHub code + trading documents, licensed trading repositories and market-data tables.",
+    "Shuffled with the same seed for every rebuild so runs stay reproducible."
+  ]
+}

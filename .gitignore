@@ -42,3 +42,14 @@ __pycache__/
 data/*.bin
 data/corpus.txt
 checkpoints/*.npz
+
+# --- corpus & exports ------------------------------------------------------
+data/trading/sources/          # verbatim Drive exports; regenerate, don't commit
+google_drive/                  # connector download cache (Drive/Supabase exports)
+*.zip
+
+# ignore contents of these dirs, keep the dirs themselves
+!google_drive/
+!data/trading/sources/
+google_drive/**
+data/trading/sources/**
