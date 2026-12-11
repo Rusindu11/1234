@@ -1,10 +1,9 @@
 /**
  * Creative tools (SERVER ONLY). generate_image calls an OpenAI-compatible
  * images endpoint when GENIE_IMAGE_API_KEY (or OPENAI_API_KEY) is set, saves
- * the picture under the data directory, and returns a /api/media link.
+ * the picture in the data store (file folder or Supabase), and returns a /api/media link.
  */
-import { promises as fs } from "node:fs";
-import { dataPath } from "../store/store";
+import { imageStore } from "../store/store";
 import { newId } from "../util/ids";
 import { obj, str, type ToolDef } from "./types";
 
@@ -48,8 +47,7 @@ export const creativeTools: ToolDef[] = [
       if (!bytes) throw new Error("the image provider returned no image");
 
       const name = `${newId("img")}.png`;
-      await fs.mkdir(dataPath("images"), { recursive: true });
-      await fs.writeFile(dataPath("images", name), bytes);
+      await imageStore.put(name, bytes);
       return { text: `Created an image for: "${prompt.slice(0, 120)}".`, artifactUrl: `/api/media?name=${name}` };
     },
   },

@@ -1,68 +1,40 @@
 /**
  * Personal data store (SERVER ONLY).
  *
- * A dependency-free JSON file store with atomic writes and serialized access.
- * It is intentionally behind small repository objects so it can be replaced by
- * SQLite / Postgres / Supabase without touching agents or tools.
+ * Repositories over a pluggable backend (see ./backend.ts): a JSON file folder
+ * for local use, or Supabase Postgres for hosted deployments. Agents and tools
+ * only see the repositories, so the backend can change without touching them.
  */
-import { promises as fs } from "node:fs";
-import path from "node:path";
 import { newId } from "../util/ids";
+import { selectBackend, type Blob, type DBShape, type StoreBackend } from "./backend";
 import type { CalendarEvent, FileMeta, Memory, MemoryKind, Note } from "../types";
 
-interface DBShape {
-  version: 1;
-  memories: Memory[];
-  notes: Note[];
-  events: CalendarEvent[];
-  files: FileMeta[];
-}
+export { selectBackend, type StoreBackend } from "./backend";
 
-const EMPTY: DBShape = { version: 1, memories: [], notes: [], events: [], files: [] };
-
-/**
- * The data folder is configurable at runtime (GENIE_DATA_DIR), so the bundler
- * must not try to trace it. The turbopackIgnore hints say so explicitly.
- */
-export function dataDir(): string {
-  const configured = process.env.GENIE_DATA_DIR?.trim();
-  return configured
-    ? path.resolve(/*turbopackIgnore: true*/ configured)
-    : path.join(/*turbopackIgnore: true*/ process.cwd(), "data");
-}
-
-export function dataPath(...parts: string[]): string {
-  return path.join(/*turbopackIgnore: true*/ dataDir(), ...parts);
-}
-
-let cache: DBShape | null = null;
+let cache: { id: string; db: DBShape } | null = null;
 let chain: Promise<unknown> = Promise.resolve();
 
-async function loadFromDisk(): Promise<DBShape> {
+export function storageName(): "file" | "supabase" | "missing" {
   try {
-    const raw = await fs.readFile(dataPath("aladdin-store.json"), "utf8");
-    const parsed = JSON.parse(raw) as Partial<DBShape>;
-    return { ...EMPTY, ...parsed, version: 1 };
-  } catch (err: unknown) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return structuredClone(EMPTY);
-    throw err;
+    return selectBackend().name;
+  } catch {
+    return "missing";
   }
-}
-
-async function saveToDisk(db: DBShape): Promise<void> {
-  await fs.mkdir(dataDir(), { recursive: true });
-  const target = dataPath("aladdin-store.json");
-  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(db, null, 2), "utf8");
-  await fs.rename(tmp, target); // atomic on POSIX
 }
 
 /** Runs `fn` against the current DB state, serialized, and persists on success. */
 export function withDb<T>(fn: (db: DBShape) => T | Promise<T>, opts: { write?: boolean } = {}): Promise<T> {
   const run = async () => {
-    cache ??= await loadFromDisk();
-    const result = await fn(cache);
-    if (opts.write !== false) await saveToDisk(cache);
+    const backend: StoreBackend = selectBackend();
+    let db: DBShape;
+    if (backend.cacheable) {
+      if (!cache || cache.id !== backend.id) cache = { id: backend.id, db: await backend.loadDb() };
+      db = cache.db;
+    } else {
+      db = await backend.loadDb();
+    }
+    const result = await fn(db);
+    if (opts.write !== false) await backend.saveDb(db);
     return result;
   };
   const next = chain.then(run, run);
@@ -177,13 +149,13 @@ export const fileRepo = {
 
   add: async (name: string, content: string): Promise<FileMeta> => {
     const id = newId("file");
-    await fs.mkdir(dataPath("files"), { recursive: true });
-    await fs.writeFile(dataPath("files", `${id}.txt`), content, "utf8");
+    const bytes = Buffer.from(content, "utf8");
+    await blobs.put(`files/${id}.txt`, bytes, "text/plain; charset=utf-8");
     return withDb((db) => {
       const meta: FileMeta = {
         id,
         name: name.replace(/[^\p{L}\p{N} ._-]/gu, "_").slice(0, 120) || "file.txt",
-        size: Buffer.byteLength(content, "utf8"),
+        size: bytes.byteLength,
         createdAt: now(),
       };
       db.files.push(meta);
@@ -193,9 +165,24 @@ export const fileRepo = {
 
   /** Returns metadata + content, or null when the id is unknown. */
   read: async (id: string): Promise<{ meta: FileMeta; content: string } | null> => {
+    if (!/^file_[a-f0-9]+$/.test(id)) return null;
     const meta = await withDb((db) => db.files.find((f) => f.id === id) ?? null, { write: false });
-    if (!meta || !/^file_[a-f0-9]+$/.test(id)) return null;
-    const content = await fs.readFile(dataPath("files", `${id}.txt`), "utf8");
-    return { meta, content };
+    if (!meta) return null;
+    const blob = await blobs.get(`files/${id}.txt`);
+    if (!blob) return null;
+    return { meta, content: blob.bytes.toString("utf8") };
   },
+};
+
+// ── Blobs (generated images, text file bodies) ────────────────
+
+export const blobs = {
+  put: (key: string, bytes: Buffer, contentType: string) => selectBackend().putBlob(key, bytes, contentType),
+  get: (key: string): Promise<Blob | null> => selectBackend().getBlob(key),
+};
+
+/** Generated pictures. The key is `images/<name>`; the API serves only validated names. */
+export const imageStore = {
+  put: (name: string, bytes: Buffer) => blobs.put(`images/${name}`, bytes, "image/png"),
+  get: (name: string) => blobs.get(`images/${name}`),
 };

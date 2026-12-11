@@ -164,8 +164,22 @@ docs/             ARCHITECTURE.md, GENIE_SYSTEM_PROMPT.md
 - **Secrets:** keep keys in `.env.local` on the server. Never prefix them with `NEXT_PUBLIC_`.
 - **Code execution:** `run_code` is a JavaScript sandbox with a time limit, no network, and no host access. Node's `vm` is **not** a security boundary. If you expose this beyond your own device, set `GENIE_ENABLE_CODE_EXEC=false` or run the snippet in a container or microVM.
 - **Web browsing:** private, loopback and link-local addresses are blocked, including after redirects.
-- **Single-user:** there is no login. Put the server behind your own network or add authentication before sharing it.
+- **Access:** one shared password (`GENIE_ACCESS_PASSWORD`, HTTP Basic auth) guards every page and API route. A production server with no password refuses all requests. Use a long random password. There are no accounts.
+- **Hosted data:** on Vercel the personal data lives in Supabase with the service role key, and RLS is on with no policies. The key is server-side only.
+- **Code execution:** off by default on Vercel (`VERCEL=1`), on locally unless `GENIE_ENABLE_CODE_EXEC=false`.
 - **Memory:** the Genie refuses to store passwords, OTPs, card numbers and API keys.
+
+## 6b. Deploy to Vercel (private)
+
+1. **Supabase:** create a project. In the SQL editor run `supabase/migrations/20261211000000_aladdin_store.sql`.
+2. **Vercel:** import this repo as a project (framework: Next.js). Set these environment variables for Production:
+   - `GENIE_ACCESS_PASSWORD`: a long random password (mark it sensitive).
+   - `SUPABASE_URL`: the project URL.
+   - `SUPABASE_SERVICE_ROLE_KEY`: the service role key (mark it sensitive).
+   - Optional: `GENIE_LLM_PROVIDER`, `GENIE_LLM_API_KEY` and `GENIE_LLM_MODEL` for a hosted model. Without them the app runs in offline demo mode.
+3. Deploy. Open the URL, enter the password once, and the browser remembers it.
+
+Local models (Ollama, LM Studio) cannot be reached from Vercel. For a local model, run the app on your own machine instead.
 
 ## 7. Roadmap
 

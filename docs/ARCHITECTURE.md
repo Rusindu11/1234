@@ -152,19 +152,23 @@ Upgrade path: replace `retrieveMemories` with embeddings (pgvector or sqlite-vec
 
 ## 8. Security model
 
-- **Keys stay on the server.** Only `/api/health` is public, and it returns booleans, never secret values.
+- **Access gate** (`src/proxy.ts` → `src/lib/security/access.ts`): one shared password via HTTP Basic auth, checked on every page and API route. Production without `GENIE_ACCESS_PASSWORD` returns 503 (fail closed). `GENIE_ALLOW_OPEN_ACCESS` is ignored on Vercel. `/api/health` is behind the gate too, and returns booleans only.
+- **Keys stay on the server.** The service role key and LLM keys are read only in route handlers and tools.
+- **Storage backends** (`src/lib/store/backend.ts`): a JSON file folder locally, or Supabase Postgres (`aladdin_state` + `aladdin_blobs`, RLS on, no policies) on Vercel. The store refuses to start on Vercel without Supabase instead of writing to an ephemeral disk.
 - **Input validation** with zod on every API route. Upload limit 512 KB, text only.
 - **SSRF guard** in `browse_url`: only http/https, and loopback, private, link-local and `.local` / `.internal` hosts are refused, including after redirects.
-- **Code execution** runs JavaScript in a Node `vm` context with a 1.5 s timeout, no host functions exposed, and `eval`/`Function` disabled inside. **`vm` is not a hardened sandbox.** For untrusted or multi-user deployments, run the snippet in an isolated container or microVM, or turn it off with `GENIE_ENABLE_CODE_EXEC=false`.
+- **Code execution** runs JavaScript in a Node `vm` context with a 1.5 s timeout, no host functions exposed, and `eval`/`Function` disabled inside. **`vm` is not a hardened sandbox.** It is off by default on Vercel (`codeExecutionEnabled()` in `tools/code.ts`). For untrusted input, run the snippet in an isolated container or microVM.
 - **Secret refusal** for memories, both in extraction and in the tool.
 - **Output safety:** markdown is rendered to React nodes only. No `dangerouslySetInnerHTML`.
-- **Headers:** `nosniff`, `frame-ancestors`-style `X-Frame-Options: DENY`, restricted `Permissions-Policy`.
-- **Single-user by design.** There is no login. Before exposing the server beyond your own device, add authentication (for example Supabase Auth) and per-user storage.
+- **Headers:** `nosniff`, `X-Frame-Options: DENY` (see Known limits: this blocks the in-app preview frame), restricted `Permissions-Policy`.
+- **Single-user by design.** One shared password, no accounts and no per-user storage. Anyone with the password sees all the data. Before adding other users, add real authentication (for example Supabase Auth) and per-user row policies.
+- **Brute force:** the password gate has no rate limit. Rely on a long random password, or put Vercel firewall rules in front.
 
 ## 9. Known limits
 
 - The offline model is rule-based. Real conversation needs an LLM key.
 - Web search without `TAVILY_API_KEY` uses DuckDuckGo instant answers, which are thin.
 - Sinhala TTS quality depends on the voices installed on the device.
-- The JSON store suits one person. Use a real database before going multi-user.
+- The store saves the whole personal data set as one document. That suits one person. Two devices writing at the same time can overwrite each other (last write wins). Split the rows per record before going multi-user.
+- `X-Frame-Options: DENY` stops any page from framing the app, so the sandbox live preview cannot show it. Remove the header only if you need to embed the app.
 - Calendar is stored in the app. There is no two-way sync with Google Calendar yet.

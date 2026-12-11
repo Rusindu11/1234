@@ -1,4 +1,7 @@
 import { describeLLM } from "@/lib/llm";
+import { codeExecutionEnabled } from "@/lib/tools/code";
+import { storageName } from "@/lib/store/store";
+import { accessMode } from "@/lib/security/access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +17,8 @@ export async function GET(): Promise<Response> {
     endpoint: llm.baseUrl,
     search: process.env.TAVILY_API_KEY ? "tavily" : "duckduckgo",
     imageGeneration: Boolean(process.env.GENIE_IMAGE_API_KEY || process.env.OPENAI_API_KEY),
-    codeExecution: process.env.GENIE_ENABLE_CODE_EXEC !== "false",
+    codeExecution: codeExecutionEnabled(),
+    storage: storageName(),
+    access: accessMode(process.env),
   });
 }

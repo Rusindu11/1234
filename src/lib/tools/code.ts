@@ -46,13 +46,24 @@ function safeJson(v: unknown): string {
   }
 }
 
+/**
+ * GENIE_ENABLE_CODE_EXEC=true|false wins. When unset, code runs only on a
+ * local machine: hosted deployments (Vercel sets VERCEL=1) default to off.
+ */
+export function codeExecutionEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  const flag = env.GENIE_ENABLE_CODE_EXEC?.trim().toLowerCase();
+  if (flag === "true") return true;
+  if (flag === "false") return false;
+  return !env.VERCEL;
+}
+
 export const codeTools: ToolDef[] = [
   {
     name: "run_code",
     description: "Run a short JavaScript snippet (1.5 s limit, no network or file access) and return console output and the final value.",
     parameters: obj({ code: str("JavaScript source. Use console.log to print results.") }, ["code"]),
     run: async (args) => {
-      if (process.env.GENIE_ENABLE_CODE_EXEC === "false") {
+      if (!codeExecutionEnabled()) {
         return { text: "Code execution is disabled on this server (GENIE_ENABLE_CODE_EXEC=false)." };
       }
       const { output, value } = runJavaScript(String(args.code).slice(0, 8000));
