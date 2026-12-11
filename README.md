@@ -71,7 +71,7 @@ tests/             numerical gradient checks + end-to-end smoke test
 | Wall-clock | 79 min on 2 CPU cores |
 | Final train loss | **1.212** |
 | Final val loss | **1.938** (perplexity **6.9**) |
-| Checkpoint | `checkpoints/gpt_github.npz` (3.4 MB) |
+| Checkpoint | `checkpoints/gpt_github.npz` (9.8 MB) |
 
 It has genuinely learned code priors — given `import ` it ranks **c, o, j, s, r**
 (`const`, `code`, `json`, `sys`, `re`, the real Python import vocabulary), and
