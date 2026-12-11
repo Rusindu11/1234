@@ -4,9 +4,9 @@ A GPT-2 style language model written **from scratch in NumPy** — autograd engi
 transformer, tokeniser, AdamW optimiser and training loop — plus a Flask website
 where you can chat with the trained checkpoint and watch the training curves.
 
-No PyTorch. No JAX. No TensorFlow. No model API keys. Everything is ~1,900 lines
-of readable Python that you can follow from `Tensor.backward()` to
-`model.generate()`.
+No PyTorch. No JAX. No TensorFlow. No model API keys. Everything is ~2,300 lines
+of readable Python (plus a small Flask front-end) that you can follow from
+`Tensor.backward()` to `model.generate()`.
 
 සිංහලෙන් කෙටියෙන්: tokenizer එකේ ඉඳන් attention, backpropagation, optimizer සහ
 website එක දක්වා ඔක්කොම මේ repo එකේ පේළියෙන් පේළිය ලියලා තියෙනවා. කිසිම
@@ -56,6 +56,32 @@ api/index.py       Vercel serverless entrypoint
 tests/             numerical gradient checks + end-to-end smoke test
 ```
 
+### Trained checkpoint (bundled)
+
+This repo ships the weights of the demo run, so the website works right away:
+
+| metric | value |
+| --- | --- |
+| Steps | 3,000 (≈ 9.2 M tokens, ~3 epochs) |
+| Wall-clock | 54 min on 2 CPU cores |
+| Final train loss | **1.24** |
+| Final val loss | **1.864** (perplexity **6.45**) |
+| Checkpoint | `checkpoints/gpt_nano.npz` (3.1 MB) |
+
+```
+$ python scripts/sample.py --prompt "ROMEO:" --tokens 120 --temperature 0.75
+ROMEO:
+What, then can your comes upon a pardon to the king
+That you shall well of your tongue had live.
+
+BUCKINGHAM:
+Well, conceive me love you, when I am well:
+```
+
+Word-shaped, speaker-tag-shaped, Elizabethan-ish — and still nonsense with a
+0.84 M parameter model. That is exactly what a "from scratch" model looks like
+at this budget.
+
 ### Architecture (nano preset)
 
 | | |
@@ -66,6 +92,7 @@ tests/             numerical gradient checks + end-to-end smoke test
 | Parameters | **0.84 M** (tied embeddings) |
 | Training | 3,000 steps × 24 × 128 tokens ≈ 9.2 M tokens (~3 epochs) |
 | Hardware | CPU only, 2 cores |
+| Result | val loss 1.864 · perplexity 6.45 |
 
 ---
 
@@ -129,7 +156,8 @@ work — the model simply spends more tokens per character.
 | `mini` | 6 | 6 | 192 | 192 | ~3 h, noticeably better English |
 | `small` | 6 | 6 | 384 | 256 | needs a GPU-sized budget; NumPy will crawl |
 
-Speed on this machine: **~2.5 k tokens/s** training, ~16 ms per generated token.
+Speed on this machine: **~2.9 k tokens/s** training (~1.08 s/step at batch 24 × 128),
+~11 ms per generated token.
 
 ---
 

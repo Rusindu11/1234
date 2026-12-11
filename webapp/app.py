@@ -47,6 +47,7 @@ class ModelService:
         self.meta: dict = {}
         self.path: str | None = None
         self.loaded_at: float | None = None
+        self.mtime: float | None = None
 
     # ------------------------------------------------------------------
     def _pick_path(self) -> str | None:
@@ -71,6 +72,7 @@ class ModelService:
             self.tokenizer = tokenizer
             self.path = path
             self.loaded_at = time.time()
+            self.mtime = os.path.getmtime(path)
         return True
 
     def reload(self) -> bool:
@@ -79,6 +81,12 @@ class ModelService:
     @property
     def ready(self) -> bool:
         return self.model is not None
+
+    def stale(self) -> bool:
+        """True when the checkpoint on disk is newer than the loaded one."""
+        if not self.ready or not self.path or not os.path.exists(self.path):
+            return False
+        return os.path.getmtime(self.path) > (self.mtime or 0)
 
     def info(self) -> dict:
         if not self.ready:
@@ -121,9 +129,9 @@ def training():
 def api_status():
     # While a training run is in progress the checkpoint appears mid-run, so a
     # failed/absent load is retried here instead of needing a server restart.
-    if not service.ready:
+    if not service.ready or service.stale():
         try:
-            service.load()
+            service.reload() or service.load()
         except Exception:  # noqa: BLE001 - partially written file during training
             pass
     return jsonify({
