@@ -1,8 +1,14 @@
 # miniGPT — මුල සිටම හදපු AI model එකක් (+ website)
 
-A GPT-2 style language model written **from scratch in NumPy** — autograd engine,
-transformer, tokeniser, AdamW optimiser and training loop — plus a Flask website
-where you can chat with the trained checkpoint and watch the training curves.
+Two GPT-2 style language models written **from scratch in NumPy** — autograd
+engine, transformer, tokeniser, AdamW optimiser and training loop — plus a Flask
+website where you can switch between the checkpoints and watch the training
+curves.
+
+| model | trained on | params | val loss |
+| --- | --- | --- | --- |
+| **GitHub code** | 84 top-starred repositories, 6 languages, 14.7 MB (`data/github/`) | 2.74 M | *training…* |
+| **Shakespeare** | Tiny Shakespeare, 1.1 MB | 0.84 M | 1.864 |
 
 No PyTorch. No JAX. No TensorFlow. No model API keys. Everything is ~2,300 lines
 of readable Python (plus a small Flask front-end) that you can follow from
@@ -27,8 +33,8 @@ The site has two pages:
 
 | Page | What it does |
 | --- | --- |
-| `/` | Playground — prompt the model, tune temperature / top-k / top-p / seed, see live stats |
-| `/training` | Dashboard — loss curves, LR schedule, model config, exact commands to retrain |
+| `/` | Playground — pick a model (GitHub code / Shakespeare), prompt it, tune temperature / top-k / top-p / seed, and see where the training data came from |
+| `/training` | Dashboard — per-model loss curves, LR schedule, model config, exact commands to retrain |
 
 The Flask app reloads `checkpoints/train_history.json` every 15 s, so you can
 watch a training run progress in the browser while it trains in another terminal.
@@ -49,6 +55,7 @@ minigpt/
   data.py        memory-mapped token datasets with train/val splits
 scripts/
   prepare_data.py  download + tokenise a corpus
+  fetch_github.py  build a training corpus from top GitHub repos (+ manifest)
   train.py         training loop (grad clip, cosine LR, eval, checkpoints, samples)
   sample.py        CLI text generation
 webapp/            Flask app, templates, CSS, JS (Sinhala + English UI)
@@ -56,7 +63,30 @@ api/index.py       Vercel serverless entrypoint
 tests/             numerical gradient checks + end-to-end smoke test
 ```
 
-### Trained checkpoint (bundled)
+### Model 1 — GitHub code (new)
+
+```bash
+python scripts/fetch_github.py          # ~15 MB from 84 repos, 50 s
+python scripts/prepare_data.py --input data/github/corpus.txt --name github
+python scripts/train.py --preset mini --n-embd 192 --block-size 128 \
+    --batch-size 16 --max-steps 2400 --data-name github \
+    --out checkpoints/gpt_github.npz
+```
+
+The collector asks the GitHub API for the most-starred repos per language,
+keeps only permissively licensed ones, downloads the current tree of each as a
+tarball, filters for real source files, de-duplicates, shuffles and writes
+
+```
+data/github/corpus.txt       the 14.7 MB corpus
+data/github/manifest.json    per-repo provenance: stars, licence, bytes, URL
+data/github/README.md        licence notes + how to rebuild
+```
+
+Every source repository is listed in the manifest and shown on the website's
+home page ("Training data ආවේ කොහෙන්ද"), so the data provenance is auditable.
+
+### Model 2 — Shakespeare (bundled checkpoint)
 
 This repo ships the weights of the demo run, so the website works right away:
 
