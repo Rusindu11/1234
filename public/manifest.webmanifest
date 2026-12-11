@@ -1,0 +1,14 @@
+{
+  "name": "Aladdin AI",
+  "short_name": "Aladdin",
+  "description": "Your personal genie — make a wish in Sinhala or English.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#07040f",
+  "theme_color": "#07040f",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

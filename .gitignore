@@ -33,3 +33,14 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# ── Aladdin AI (Next.js / Node) ──
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+.env
+.env*.local
+# Personal data written by the app (memory, notes, files, images)
+data/

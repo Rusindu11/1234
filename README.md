@@ -1,0 +1,143 @@
+# Aladdin AI 🪔
+
+A magical, genie-inspired personal AI agent. Talk or type in **Sinhala, English or Singlish**, make a wish, and the Genie plans it, hands each step to a specialist agent, and reports back.
+
+- **Wishes:** "I wish…", "wish: …" or "මට මේක කරන්න…" → plan → research / code / create / organise → summary.
+- **Multi-agent:** Genie (orchestrator), Research, Coding, Creative, Task.
+- **Tools:** web search, read web pages, run JavaScript, calculator, notes, calendar, image generation, memory, read attached text files.
+- **Long-term memory:** remembers preferences, goals and facts you tell it. Never stores passwords or OTPs.
+- **Voice in and out**, streaming replies, dark purple-and-gold UI with lamp glow and gold dust.
+- **Works offline:** the app shell is cached, and messages sent without a connection are delivered when you reconnect.
+- **Runs with no API key** (offline demo model), and uses a real LLM when you add one.
+
+Full design notes: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · Genie system prompt: [`docs/GENIE_SYSTEM_PROMPT.md`](docs/GENIE_SYSTEM_PROMPT.md)
+
+---
+
+## 1. Run it
+
+Requirements: **Node.js 20.9+** and npm.
+
+```bash
+git clone https://github.com/Rusindu11/1234.git
+cd 1234
+npm install
+cp .env.example .env.local     # optional: add API keys (see §2)
+npm run dev                    # http://localhost:3000
+```
+
+Open `http://localhost:3000` on your computer, or on your phone on the same network at `http://<your-computer-ip>:3000`.
+
+Production:
+
+```bash
+npm run build
+npm start                      # http://localhost:3000
+```
+
+Tests and type-check:
+
+```bash
+npm test          # 52 Vitest tests (language, routing, memory, planner, tools, sandbox, SSRF, streaming)
+npm run typecheck
+```
+
+### Install on your phone
+Open the app in Chrome (Android) or Safari (iOS) over **HTTPS** (or `localhost`), then choose *Add to Home Screen*. Voice input needs HTTPS or localhost.
+
+---
+
+## 2. Configure (`.env.local`)
+
+Keys are read **only on the server**. They are never sent to the browser.
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `GENIE_LLM_API_KEY` | Enables the real language model (any OpenAI-compatible API) | empty → offline demo |
+| `GENIE_LLM_BASE_URL` | Endpoint, e.g. OpenAI, OpenRouter, Groq, LM Studio, Ollama `/v1` | `https://api.openai.com/v1` |
+| `GENIE_LLM_MODEL` | Model name | `gpt-4o-mini` |
+| `GENIE_LLM_PROVIDER` | Force `openai` or `offline` | auto |
+| `GENIE_IMAGE_API_KEY` | Image generation (`/images/generations`) | empty → prompt only |
+| `GENIE_IMAGE_MODEL` | Image model | `gpt-image-1` |
+| `TAVILY_API_KEY` | Better web search | empty → DuckDuckGo instant answers |
+| `GENIE_ENABLE_CODE_EXEC` | Allow the JavaScript sandbox | `true` |
+| `GENIE_DATA_DIR` | Where memory, notes, calendar, files and images are stored | `./data` |
+
+> Without any key the Genie still works end to end in **offline demo mode**: it routes intents, runs every tool, saves notes and events, and speaks Sinhala, English and Singlish phrases. It cannot write essays or hold a free conversation. Add `GENIE_LLM_API_KEY` for that.
+
+Your data lives in `data/` (git-ignored). Delete that folder to reset the Genie completely.
+
+---
+
+## 3. Using it
+
+| Try saying | What happens |
+|---|---|
+| `I wish you could research Galle Fort hotels and remind me on Friday at 6pm` | Wish: research step, then calendar event |
+| `මට මේක කරන්න: කෝපි ෂොප් එකක් ගැන research කරලා note එකක් ගහන්න` | Wish in Sinhala: research and a saved note |
+| `Remember that I love hoppers` | Saved to memory (Vault → Memory) |
+| `What do you know about my favourite food?` | Recall from memory |
+| `Calculate 12*(3+4)` | Calculator |
+| `Write a Python script that…` | Coding agent |
+| `Draw a lamp glowing over the Galle lighthouse` | Creative agent (image if configured) |
+| 📎 attach a `.txt` / `.md` / `.csv` | The Genie reads it |
+| 🎤 tap the mic | Speak instead of typing |
+
+**Tabs:** *Genie* (chat) · *Wishes* (wish log with live step progress) · *Vault* (memory, calendar, notes, files; add or delete) · *Settings* (voice, language, speed, provider status, privacy, clear conversation).
+
+---
+
+## 4. How the multi-agent system works
+
+1. **One Genie orchestrates.** It is the only agent you talk to. It reads your message, recalls relevant memories, and picks a path.
+2. **Chat path:** the Genie answers directly, or calls `delegate_to_agent` to hand a focused brief to a specialist. The specialist runs its own tool loop and returns a short result. The Genie folds it into the reply.
+3. **Wish path:** a planner turns the wish into 2–6 steps. Each step names an agent (research, coding, creative or task). The steps run in order, and each step's brief includes the results of the steps before it. The Genie then summarises everything.
+4. **Same loop everywhere:** each agent calls the model, runs any tool calls, feeds results back, and repeats up to 4 rounds. This keeps the code small and makes every agent behave the same way.
+5. **Guard rails:** only the Genie can delegate (so there are no agent loops). Tool arguments are validated. Errors become text the model can recover from. Wish plans are validated by zod, and an invalid plan falls back to a keyword planner.
+
+Details, diagrams and the security model are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+
+---
+
+## 5. Project structure
+
+```
+src/
+  app/            routes (UI shell + /api/chat, /api/vault, /api/files, /api/media, /api/health)
+  components/     LampOrb, ParticleField, ChatView, Composer, MessageBubble, WishCard, Vault, Settings…
+  hooks/          useGenieChat (streaming), useSpeech, useSettings, useOnlineStatus
+  lib/
+    prompts/      genie-system-prompt.ts  ← the main Genie system prompt
+    agents/       orchestrator, runner, planner, agent definitions, heuristics
+    tools/        web, code, productivity (notes, calendar), creative, memory, files, delegate
+    llm/          provider interface, OpenAI-compatible streaming client, offline model
+    memory/       extraction and ranking
+    store/        JSON data store (repository pattern)
+    i18n/         Sinhala / English / Singlish phrases
+    client/       browser-only helpers (NDJSON, offline reply, markdown, storage)
+  lib/__tests__/  Vitest suites
+public/           manifest, service worker (offline shell), icon
+docs/             ARCHITECTURE.md, GENIE_SYSTEM_PROMPT.md
+```
+
+---
+
+## 6. Security notes
+
+- **Secrets:** keep keys in `.env.local` on the server. Never prefix them with `NEXT_PUBLIC_`.
+- **Code execution:** `run_code` is a JavaScript sandbox with a time limit, no network, and no host access. Node's `vm` is **not** a security boundary. If you expose this beyond your own device, set `GENIE_ENABLE_CODE_EXEC=false` or run the snippet in a container or microVM.
+- **Web browsing:** private, loopback and link-local addresses are blocked, including after redirects.
+- **Single-user:** there is no login. Put the server behind your own network or add authentication before sharing it.
+- **Memory:** the Genie refuses to store passwords, OTPs, card numbers and API keys.
+
+## 7. Roadmap
+
+- Real-time two-way sync with Google Calendar.
+- Embeddings-based memory search (pgvector / sqlite-vec).
+- Per-user accounts and database storage (Supabase).
+- Native shell with Capacitor for App Store / Play Store builds.
+- Sinhala-first voice models for higher-quality speech.
+
+## Licence
+
+See [`LICENSE`](LICENSE).
