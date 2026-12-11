@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TinyLM — a language model built from scratch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="glow"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">TL</div>
+    <div>
+      <h1>TinyLM</h1>
+      <p>a language model built from scratch — NumPy only, no PyTorch</p>
+    </div>
+  </div>
+  <div class="badges" id="badges"></div>
+</header>
+
+<main>
+  <section class="card playground">
+    <div class="card-head">
+      <h2>Playground</h2>
+      <span class="hint">character-level · Sinhala + English</span>
+    </div>
+
+    <label class="field">
+      <span>Prompt</span>
+      <textarea id="prompt" rows="3" spellcheck="false">ශ්‍රී ලංකාව</textarea>
+    </label>
+
+    <div class="chips" id="chips"></div>
+
+    <div class="controls">
+      <label class="field slider">
+        <span>Temperature <b id="tempVal">0.80</b></span>
+        <input type="range" id="temp" min="0.1" max="1.6" step="0.05" value="0.8" />
+      </label>
+      <label class="field slider">
+        <span>Top-k <b id="topkVal">24</b></span>
+        <input type="range" id="topk" min="1" max="120" step="1" value="24" />
+      </label>
+      <label class="field slider">
+        <span>New characters <b id="lenVal">200</b></span>
+        <input type="range" id="len" min="20" max="400" step="10" value="200" />
+      </label>
+    </div>
+
+    <button id="go" class="primary">
+      <span>Generate</span>
+      <span class="kbd">↵</span>
+    </button>
+
+    <div class="output">
+      <div class="output-head">
+        <span>Continuation</span>
+        <span id="meta" class="meta">—</span>
+      </div>
+      <div id="out" class="text si-font"><span class="muted">The model's continuation shows up here.</span></div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="card">
+      <div class="card-head">
+        <h2>Training</h2>
+        <span class="hint" id="stepLabel">—</span>
+      </div>
+      <div class="chart-wrap">
+        <svg id="chart" viewBox="0 0 320 140" preserveAspectRatio="none"></svg>
+        <div class="legend">
+          <span><i class="dot train"></i>train loss</span>
+          <span><i class="dot val"></i>val loss</span>
+        </div>
+      </div>
+      <dl class="stats" id="stats"></dl>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>How it works</h2></div>
+      <ol class="steps">
+        <li><b>Tokenizer</b> — 177 characters, built from the corpus itself.</li>
+        <li><b>Transformer</b> — 4 layers, 4 heads, 96-dim, block 96, hand-written forward pass.</li>
+        <li><b>Backprop</b> — gradients derived by hand, verified with finite differences.</li>
+        <li><b>AdamW</b> — cosine schedule, gradient clipping, ~1 epoch of mixed text.</li>
+      </ol>
+      <p class="foot">It is a ~0.5M parameter model trained on a 2-core CPU. It learns spelling, syllables and short phrases — not facts. Ask it for wisdom and you'll get vibes.</p>
+    </section>
+  </aside>
+</main>
+
+<footer>
+  <span>Trained on Sinhala news (CC BY 4.0), Sinhala lyrics (MIT) and Tiny Shakespeare (public domain).</span>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
