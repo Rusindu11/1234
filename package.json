@@ -2,7 +2,7 @@
   "name": "aladdin-ai",
   "version": "0.1.0",
   "private": true,
-  "description": "Aladdin AI – a magical, genie-inspired personal AI agent (Sinhala + English).",
+  "description": "Aladdin AI \u2013 a magical, genie-inspired personal AI agent (Sinhala + English).",
   "license": "MIT",
   "engines": {
     "node": ">=20.9.0"
@@ -12,7 +12,8 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0 --port 3000",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "llm:check": "node scripts/llm-check.mjs"
   },
   "dependencies": {
     "next": "^16.5.1",

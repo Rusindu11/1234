@@ -38,7 +38,8 @@ npm start                      # http://localhost:3000
 Tests and type-check:
 
 ```bash
-npm test          # 52 Vitest tests (language, routing, memory, planner, tools, sandbox, SSRF, streaming)
+npm test          # 66 Vitest tests (language, routing, memory, planner, tools, sandbox, SSRF, streaming, real-model path)
+npm run llm:check # smoke-test your language model configuration
 npm run typecheck
 ```
 
@@ -53,10 +54,11 @@ Keys are read **only on the server**. They are never sent to the browser.
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `GENIE_LLM_API_KEY` | Enables the real language model (any OpenAI-compatible API) | empty → offline demo |
-| `GENIE_LLM_BASE_URL` | Endpoint, e.g. OpenAI, OpenRouter, Groq, LM Studio, Ollama `/v1` | `https://api.openai.com/v1` |
-| `GENIE_LLM_MODEL` | Model name | `gpt-4o-mini` |
-| `GENIE_LLM_PROVIDER` | Force `openai` or `offline` | auto |
+| `GENIE_LLM_PROVIDER` | `openai`, `openrouter`, `groq`, `ollama`, `lmstudio`, `custom` or `offline` (see above) | auto: `custom` when a key is set, otherwise offline |
+| `GENIE_LLM_API_KEY` | Key for the chosen provider | empty → offline demo (except local providers) |
+| `GENIE_LLM_BASE_URL` | Overrides the preset endpoint | preset |
+| `GENIE_LLM_MODEL` | Overrides the preset model | preset |
+| `GENIE_LLM_TEMPERATURE` / `GENIE_LLM_MAX_TOKENS` | Optional generation settings | model default |
 | `GENIE_IMAGE_API_KEY` | Image generation (`/images/generations`) | empty → prompt only |
 | `GENIE_IMAGE_MODEL` | Image model | `gpt-image-1` |
 | `TAVILY_API_KEY` | Better web search | empty → DuckDuckGo instant answers |
@@ -68,6 +70,41 @@ Keys are read **only on the server**. They are never sent to the browser.
 Your data lives in `data/` (git-ignored). Delete that folder to reset the Genie completely.
 
 ---
+
+### Connect a real language model
+
+The Genie becomes a full conversational agent once it has a model. Any OpenAI-compatible service works.
+
+| `GENIE_LLM_PROVIDER` | Where it runs | Key needed | Default model |
+|---|---|---|---|
+| `openai` | OpenAI | yes | `gpt-4o-mini` |
+| `openrouter` | OpenRouter (many models, one key) | yes | `openai/gpt-4o-mini` |
+| `groq` | Groq (fast, free tier) | yes | `llama-3.3-70b-versatile` |
+| `ollama` | Your own machine (`ollama serve`) | no | `qwen2.5:7b` |
+| `lmstudio` | Your own machine (LM Studio server) | no | `local-model` |
+| `custom` | Any other endpoint (set `GENIE_LLM_BASE_URL`) | yes | `gpt-4o-mini` |
+
+Example, OpenRouter:
+
+```bash
+# .env.local
+GENIE_LLM_PROVIDER=openrouter
+GENIE_LLM_API_KEY=sk-or-...
+GENIE_LLM_MODEL=openai/gpt-4o-mini     # any model that supports tool calling
+```
+
+Check the setup before relying on it:
+
+```bash
+npm run llm:check
+# PASS  streamed chat
+# PASS  tool calling          ← the Genie needs this
+# PASS  Sinhala / Singlish reply
+```
+
+Pick a model with **tool calling** and good Sinhala. For fully local use, `qwen2.5` (7B or larger) through Ollama works well for English and Singlish. Restart the server after changing `.env.local`. The health panel in *Settings* shows which provider is active. If a key is missing, it says why.
+
+Reliability built in: 429 and 5xx responses are retried with backoff (honouring `Retry-After`), long conversations are trimmed from the oldest turns without breaking tool-call history, and stream errors are reported to the chat instead of hanging.
 
 ## 3. Using it
 

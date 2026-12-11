@@ -10,7 +10,7 @@
 | Voice | **Web Speech API** (recognition + synthesis) | Free, on-device in most browsers, supports `si-LK`. |
 | Memory / data | **JSON file store** behind repository objects (`src/lib/store/store.ts`) | Zero native dependencies. Swap in SQLite, Postgres or Supabase by replacing `memoryRepo`, `noteRepo`, `eventRepo`, `fileRepo`. |
 | Validation | **zod** | Model output (wish plans), request bodies and API inputs. |
-| Tests | **Vitest** | 52 tests: language, routing, memory, planner, tools, sandbox, SSRF guard, streaming parser, end-to-end turns. |
+| Tests | **Vitest** | 66 tests: language, routing, memory, planner, tools, sandbox, SSRF guard, streaming parser, end-to-end turns. |
 
 Why not React Native / Flutter? The brief allows a web stack. A PWA gives the same home-screen install and mic access with one codebase and no signing. A native shell (Capacitor) can wrap the same app later.
 
@@ -67,6 +67,19 @@ useGenieChat ─────────────────────▶ 
 ```
 
 If the network drops mid-turn, the client answers with the offline reply, keeps the user message as *pending*, and resends it automatically when the browser reports `online`.
+
+### Real model path
+
+```
+resolveLLMConfig(env)            pure: preset + key + endpoint + model
+  └─ OpenAICompatibleProvider    streams SSE, assembles tool-call deltas,
+        │                        retries 429/5xx (Retry-After aware),
+        │                        raises mid-stream error frames,
+        │                        trims history (trimMessages: whole turns only)
+        └─ runAgent loop         tools → results → next model call
+```
+
+Verification: `llm-e2e.test.ts` runs the real orchestrator against a local fake OpenAI-compatible server (429 retry, index-less tool calls, tool round-trip, error frames). `npm run llm:check` runs the same three checks against your real endpoint.
 
 ## 4. Multi-agent system
 
