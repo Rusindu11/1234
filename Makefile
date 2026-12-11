@@ -22,6 +22,8 @@ data:
 
 test:
 	$(PY) tests/test_minigpt.py
+	$(PY) tests/test_attention_ref.py
+	$(PY) tests/test_webapp.py
 
 train:
 	$(PY) scripts/train.py --preset nano --max-steps 3000

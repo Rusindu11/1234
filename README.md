@@ -143,7 +143,18 @@ loss.backward()
 print(x.grad)          # [[2. 4.] [6. 8.]]
 ```
 
-**2. Numerical verification (`tests/test_minigpt.py`)**
+**2. Two independent verifications**
+
+`tests/test_attention_ref.py` re-implements the whole transformer in plain
+NumPy — per-head, explicit causal loop — and asserts the same weights produce
+the same logits:
+
+```
+PASS  forward matches reference (max|Δ|=6.40e-08, rel=2.44e-07)
+PASS  past logits unchanged by future edits
+```
+
+`tests/test_minigpt.py` checks gradients:**
 
 Every primitive, every fused kernel and a whole transformer block are checked
 against central finite differences in float64:
