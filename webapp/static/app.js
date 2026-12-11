@@ -51,12 +51,15 @@ function updateStatusChrome(model) {
   const wrap = $("#nav-status");
   const text = $("#nav-status-text");
   if (!wrap || !text) return;
+  const notice = $("#not-ready");
   if (model && model.ready) {
     wrap.classList.add("ready");
     text.textContent = model.step ? `step ${model.step}` : "model ready";
+    if (notice) notice.hidden = true;
   } else {
     wrap.classList.remove("ready");
     text.textContent = "training…";
+    if (notice) notice.hidden = false;
   }
 }
 

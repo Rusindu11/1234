@@ -6,10 +6,16 @@
   <p class="eyebrow">Autograd සිට sampling දක්වා · පේළි 1,900ක් පමණ</p>
   <h1>මුල සිටම හදපු <span class="grad">AI model</span> එකක් එක්ක කතා කරන්න</h1>
   <p class="lede">
-    මේක ChatGPT වගේ නෑ — මේක <strong>මේ repo එකේම</strong> ලියපු GPT-2 ස්ටයිල්
+    මේක ChatGPT වගේ නෑ — මේක <strong>මේ repo එකේම</strong> ලියපු GPT-2 ටයිප්
     transformer එකක්. Tokenizer, attention, backpropagation, AdamW optimizer
-    හරිම පේළියෙන් <span class="mono">numpy</span> වලින් ලියලා තියෙනවා.
-    Shakespeare text වලින් train කරලා, දැන් ඒක ඔයාගේ prompt එකට උත්තර දෙන්න උත්සාහ කරනවා.
+    ඔක්කොම <span class="mono">numpy</span> වලින් පේළියෙන් පේළිය ලියලා තියෙනවා.
+  </p>
+  <p class="lede subtle">
+    ⚠️ ඇත්තටම කියනවා නම්: මේක <strong>0.84M parameter</strong> පොඩි model එකක්,
+    train වෙලා තියෙන්නේ 1 MB Shakespeare text වලින් විතරයි. ඒ නිසා මේක
+    "ප්‍රශ්නවලට උත්තර දෙන" chatbot එකක් නෙවෙයි — එයා කරන්නේ ඔයා දෙන
+    අකුරු වලින් පටන් ගෙන <em>Shakespeare වගේ</em> text එකක් ලියන එක.
+    උදා: <span class="mono">ROMEO:</span> කියලා දීලා බලන්න.
   </p>
   <div class="hero-stats" id="hero-stats">
     <div class="stat"><span class="stat-value" data-stat="params">—</span><span class="stat-label">parameters</span></div>
@@ -18,6 +24,12 @@
     <div class="stat"><span class="stat-value" data-stat="val_loss">—</span><span class="stat-label">val loss</span></div>
   </div>
 </section>
+
+<div class="notice" id="not-ready" hidden>
+  <b>Model එක තවම train වෙනවා.</b>
+  Checkpoint එක ලැබුණු ගමන් ඔයාගේ chat box එක auto-enable වෙයි —
+  <a href="/training">training page</a> එකේ loss curve එක බලාගෙන ඉන්න.
+</div>
 
 <section class="chat-card">
   <div class="chat-header">
