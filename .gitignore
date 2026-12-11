@@ -5,11 +5,9 @@ build/
 
 # Local configuration file (sdk path, etc)
 local.properties
-
 # Log/OS Files
 *.log
-
-# Android Studio generated files and folders
+# Android Studio generated files
 captures/
 .externalNativeBuild/
 .cxx/
@@ -20,16 +18,21 @@ output-metadata.json
 # IntelliJ
 *.iml
 .idea/
-misc.xml
+misc/
 deploymentTargetDropDown.xml
-render.experimental.xml
-
 # Keystore files
 *.jks
 *.keystore
 
 # Google Services (e.g. APIs or Firebase)
 google-services.json
-
-# Android Profiling
+# Google Performance Profiling
 *.hprof
+
+# ---- AladdinAI runtime (generated artifacts, keep out of Git) ----
+.venv/
+__pycache__/
+*.pyc
+data/
+models/
+logs/
