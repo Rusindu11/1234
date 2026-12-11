@@ -35,9 +35,29 @@ function setModel(key, { silent = false } = {}) {
     const tag = $("#model-tag");
     if (tag) tag.textContent = `model: ${(REGISTRY[key] || {}).label || key}`;
   }
+  applySampling((REGISTRY[key] || {}).sampling);
   if (!silent) toast(`${(REGISTRY[key] || {}).label || key} model එකට මාරු වුණා`);
   loadSources(key);
   refreshStatus();
+}
+
+function applySampling(defaults) {
+  if (!defaults) return;
+  const map = {
+    temperature: "temperature",
+    top_k: "top_k",
+    top_p: "top_p",
+    max_tokens: "max_tokens",
+    repetition_penalty: "repetition_penalty",
+    no_repeat_ngram: "no_repeat_ngram",
+  };
+  Object.entries(map).forEach(([key, id]) => {
+    const input = document.getElementById(id);
+    if (input && defaults[key] !== undefined && defaults[key] !== null) {
+      input.value = defaults[key];
+      input.dispatchEvent(new Event("input"));
+    }
+  });
 }
 
 function bindModelSwitch() {
@@ -234,6 +254,8 @@ function bindPlayground() {
       top_k: Number($("#top_k").value),
       top_p: Number($("#top_p").value),
       max_tokens: Number($("#max_tokens").value),
+      repetition_penalty: Number($("#repetition_penalty").value),
+      no_repeat_ngram: Number($("#no_repeat_ngram").value),
       seed: $("#seed").value ? Number($("#seed").value) : null,
     };
 
@@ -252,7 +274,8 @@ function bindPlayground() {
         `<span class="prompt-text">${safePrompt}</span><span class="gen-text">${safeGen}</span>`;
       const p = data.params || {};
       meta.textContent =
-        `${data.elapsed_ms} ms · T=${p.temperature} · top-k=${p.top_k} · top-p=${p.top_p}` +
+        `${data.elapsed_ms} ms · T=${p.temperature} · top-k=${p.top_k} · ` +
+        `rep=${p.repetition_penalty} · nogram=${p.no_repeat_ngram || "off"}` +
         (p.seed !== null && p.seed !== undefined ? ` · seed=${p.seed}` : "");
     } catch (err) {
       output.innerHTML = `<span class="muted">⚠️ ${escapeHtml(err.message)}</span>`;
@@ -431,6 +454,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const page = location.pathname === "/training" ? "training" : "home";
   document.body.dataset.page = page;
   bindModelSwitch();
+  applySampling((REGISTRY[state.model] || {}).sampling);
   bindPlayground();
   loadSources(state.model);
   refreshStatus();

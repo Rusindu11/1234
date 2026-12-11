@@ -7,7 +7,7 @@ curves.
 
 | model | trained on | params | val loss |
 | --- | --- | --- | --- |
-| **GitHub code** | 84 top-starred repositories, 6 languages, 14.7 MB (`data/github/`) | 2.74 M | *training…* |
+| **GitHub code** | 84 top-starred repositories, 6 languages, 14.7 MB (`data/github/`) | 2.74 M | 1.938 |
 | **Shakespeare** | Tiny Shakespeare, 1.1 MB | 0.84 M | 1.864 |
 
 No PyTorch. No JAX. No TensorFlow. No model API keys. Everything is ~2,300 lines
@@ -63,7 +63,24 @@ api/index.py       Vercel serverless entrypoint
 tests/             numerical gradient checks + end-to-end smoke test
 ```
 
-### Model 1 — GitHub code (new)
+### Model 1 — GitHub code (bundled checkpoint)
+
+| metric | value |
+| --- | --- |
+| Steps | 2,600 (batch 16 × 128 tokens ≈ 5.3 M tokens, ~0.4 epochs) |
+| Wall-clock | 79 min on 2 CPU cores |
+| Final train loss | **1.212** |
+| Final val loss | **1.938** (perplexity **6.9**) |
+| Checkpoint | `checkpoints/gpt_github.npz` (3.4 MB) |
+
+It has genuinely learned code priors — given `import ` it ranks **c, o, j, s, r**
+(`const`, `code`, `json`, `sys`, `re`, the real Python import vocabulary), and
+`func ` → `(` (Go), `class ` → `=`. It writes valid-looking JS/TS/Java-shaped
+structures with brackets and quotes, but at 2.7 M parameters the identifiers are
+invented and no file ever compiles. Exact memorisation is impossible: the
+architecture is memoryless (no KV-cache / retrieval), so the only way to
+reproduce a training file is to be conditioned on it directly.
+
 
 ```bash
 python scripts/fetch_github.py          # ~15 MB from 84 repos, 50 s
@@ -173,8 +190,23 @@ PASS  loss more than halved   (5.551 -> 0.305)
 
 **4. Sampling**
 
-Temperature, top-k, nucleus (top-p) sampling and an optional repetition
-penalty, all in `GPT.generate` with a seeded NumPy generator for reproducibility.
+Temperature, top-k, nucleus (top-p) sampling plus a repetition penalty and
+n-gram blocking, all in `GPT.generate` with a seeded NumPy generator.
+
+Why two extra knobs: a memoryless softmax over the next byte will happily lock
+onto one token — `"def softmax(x):\n"` → a run of spaces that never ends. The
+repetition penalty and `no_repeat_ngram` break those loops; every model in the
+website ships its own sampling defaults (`REGISTRY[...]["sampling"]`).
+
+**5. Bugs this project found in itself**
+
+* `train.py` used to build the AdamW optimiser from a freshly initialised
+  `GPT(cfg)` *before* loading the checkpoint, so the optimiser held orphaned
+  random tensors and resumed training silently froze the model (two checkpoints
+  200 steps apart were bit-identical). Fixed, with `tests/test_resume.py`
+  asserting the exact failure mode.
+* Reshape/attention gradient paths are covered by both a reference
+  implementation (`tests/test_attention_ref.py`) and finite differences.
 
 ---
 

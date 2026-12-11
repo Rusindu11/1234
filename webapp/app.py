@@ -45,6 +45,9 @@ REGISTRY: dict[str, dict] = {
         "tokenizer": os.path.join(REPO_ROOT, "data", "github_tokenizer.json"),
         "history": _checkpoint("train_history_github.json"),
         "accent": "#22d3ee",
+        "sampling": {"temperature": 0.55, "top_k": 25, "top_p": 0.9,
+                     "max_tokens": 220, "repetition_penalty": 1.15,
+                     "no_repeat_ngram": 3},
         "prompts": [
             "def train(model, data):\n",
             "const [state, setState] = useState(",
@@ -60,6 +63,9 @@ REGISTRY: dict[str, dict] = {
         "tokenizer": os.path.join(REPO_ROOT, "data", "shakespeare_tokenizer.json"),
         "history": _checkpoint("train_history.json"),
         "accent": "#a78bfa",
+        "sampling": {"temperature": 0.75, "top_k": 40, "top_p": 0.95,
+                     "max_tokens": 220, "repetition_penalty": 1.05,
+                     "no_repeat_ngram": 4},
         "prompts": [
             "ROMEO:\n",
             "To be, or not to be, that is the question:\n",
@@ -204,7 +210,8 @@ def index():
         models=[service.info(k) for k in REGISTRY],
         active=active,
         registry={k: {"label": v["label"], "subtitle": v["subtitle"],
-                      "accent": v["accent"], "prompts": v["prompts"]}
+                      "accent": v["accent"], "prompts": v["prompts"],
+                      "sampling": v["sampling"]}
                   for k, v in REGISTRY.items()},
     )
 
@@ -263,6 +270,11 @@ def api_generate():
         top_k = int(payload.get("top_k", 40))
         top_p = float(payload.get("top_p", 0.95))
         max_tokens = int(payload.get("max_tokens", 220))
+        repetition_penalty = float(payload.get("repetition_penalty", 1.05))
+        try:
+            no_repeat_ngram = int(payload.get("no_repeat_ngram") or 0) or None
+        except (TypeError, ValueError):
+            no_repeat_ngram = None
         seed = payload.get("seed")
         seed = int(seed) if seed not in (None, "") else None
     except (TypeError, ValueError):
@@ -279,6 +291,9 @@ def api_generate():
     max_tokens = min(max(max_tokens, 1), 600)
     top_k = min(max(top_k, 0), service.model.cfg.vocab_size)
     top_p = min(max(top_p, 0.05), 1.0)
+    repetition_penalty = min(max(repetition_penalty, 1.0), 2.0)
+    if no_repeat_ngram is not None:
+        no_repeat_ngram = min(max(no_repeat_ngram, 2), 8)
 
     started = time.time()
     with _generation_lock, service.lock:
@@ -291,6 +306,8 @@ def api_generate():
             temperature=temperature,
             top_k=top_k if top_k > 0 else None,
             top_p=top_p,
+            repetition_penalty=repetition_penalty,
+            no_repeat_ngram=no_repeat_ngram,
             seed=seed,
         )
         completion = tok.decode_clean(out[0].tolist()[len(ids):])
@@ -306,6 +323,8 @@ def api_generate():
             "temperature": temperature,
             "top_k": top_k,
             "top_p": top_p,
+            "repetition_penalty": repetition_penalty,
+            "no_repeat_ngram": no_repeat_ngram,
             "seed": seed,
         },
         "model": info,

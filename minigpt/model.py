@@ -212,12 +212,23 @@ class GPT(Module):
         temperature: float = 1.0,
         top_k: int | None = None,
         top_p: float | None = None,
-        repetition_penalty: float = 1.0,
+        repetition_penalty: float = 1.05,
+        no_repeat_ngram: int | None = None,
         seed: int | None = None,
         stop_at: int | None = None,
         callback=None,
     ) -> Array:
-        """Autoregressive sampling with temperature / top-k / top-p."""
+        """Autoregressive sampling with temperature / top-k / top-p.
+
+        A memoryless softmax over the next byte can lock onto the single most
+        likely continuation (e.g. "def softmax(x):\n" -> a run of spaces) and
+        never escape, so two extra knobs are applied to the logits:
+
+        * ``repetition_penalty`` — down-weights tokens already in the context
+          (1.0 disables, 1.15 is a good default for code).
+        * ``no_repeat_ngram`` — forbids completing an n-gram that already
+          appeared, which removes blank-line loops.
+        """
         from .tensor import no_grad
 
         rng = np.random.default_rng(seed)
@@ -226,6 +237,7 @@ class GPT(Module):
             idx = idx[None, :]
         was_training = self.training
         self.eval()
+        vocab = self.cfg.vocab_size
         try:
             with no_grad():
                 for step in range(max_new_tokens):
@@ -233,18 +245,26 @@ class GPT(Module):
                     logits = self(context)                       # [B, V]
                     next_logits = logits.data.astype(np.float64).copy()
 
-                    if repetition_penalty != 1.0:
-                        for row in range(next_logits.shape[0]):
-                            for token in np.unique(idx[row]):
-                                val = next_logits[row, token]
-                                next_logits[row, token] = (
-                                    val / repetition_penalty
-                                    if val > 0 else val * repetition_penalty
-                                )
+                    for row in range(next_logits.shape[0]):
+                        tokens = idx[row]
+
+                        if repetition_penalty and repetition_penalty != 1.0:
+                            recent = np.unique(tokens[-self.block_size:])
+                            vals = next_logits[row, recent]
+                            next_logits[row, recent] = np.where(
+                                vals > 0, vals / repetition_penalty,
+                                vals * repetition_penalty)
+
+                        if no_repeat_ngram and no_repeat_ngram > 1 and len(tokens) > no_repeat_ngram:
+                            n = int(no_repeat_ngram)
+                            prefix = tokens[-(n - 1):] if n > 1 else tokens[:0]
+                            banned = _continuations_seen(tokens, prefix, n)
+                            if banned:
+                                next_logits[row, list(banned)] = -np.inf
 
                     next_logits /= max(temperature, 1e-5)
 
-                    if top_k is not None and 0 < top_k < next_logits.shape[-1]:
+                    if top_k is not None and 0 < top_k < vocab:
                         kth = np.sort(next_logits, axis=-1)[:, -top_k][:, None]
                         next_logits[next_logits < kth] = -np.inf
 
@@ -259,8 +279,10 @@ class GPT(Module):
                         np.put_along_axis(next_logits, order, sorted_logits, axis=-1)
 
                     probs = _softmax_np(next_logits)
+                    if not np.isfinite(probs).all() or probs.sum() <= 0:
+                        probs = np.full(vocab, 1.0 / vocab)
                     next_tokens = np.array([
-                        rng.choice(probs.shape[-1], p=probs[row])
+                        rng.choice(vocab, p=probs[row] / probs[row].sum())
                         for row in range(probs.shape[0])
                     ], dtype=np.int64)
                     idx = np.concatenate([idx, next_tokens[:, None]], axis=1)
@@ -312,6 +334,18 @@ class GPT(Module):
 
     def count_parameters(self) -> int:
         return sum(p.size for p in self.parameters())
+
+
+def _continuations_seen(tokens: Array, prefix: Array, n: int) -> set[int]:
+    """Token ids that would complete an n-gram starting with ``prefix``."""
+    if len(tokens) < n or len(prefix) != n - 1:
+        return set()
+    banned: set[int] = set()
+    for i in range(len(tokens) - n + 1):
+        window = tokens[i:i + n]
+        if np.array_equal(window[:n - 1], prefix):
+            banned.add(int(window[-1]))
+    return banned
 
 
 def _softmax_np(x: Array) -> Array:
