@@ -170,6 +170,11 @@ def main() -> None:
         if (step + 1) % args.eval_interval == 0 or step == args.max_steps - 1:
             val = evaluate(model, val_ds, args.batch_size, args.eval_iters)
             history["val_loss"].append(val)
+            # Live history for the website dashboard (it polls this file).
+            history["params"] = n_params
+            history["final_val_loss"] = val
+            with open(os.path.join(ROOT, "checkpoints", "train_history.json"), "w") as fh:
+                json.dump(history, fh, indent=2)
             print(f"            eval @ {step}: val loss {val:.4f} "
                   f"(ppl {math.exp(val):.1f})")
             if val < best_val:

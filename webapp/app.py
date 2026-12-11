@@ -119,6 +119,13 @@ def training():
 # ---------------------------------------------------------------------- api
 @app.get("/api/status")
 def api_status():
+    # While a training run is in progress the checkpoint appears mid-run, so a
+    # failed/absent load is retried here instead of needing a server restart.
+    if not service.ready:
+        try:
+            service.load()
+        except Exception:  # noqa: BLE001 - partially written file during training
+            pass
     return jsonify({
         "model": service.info(),
         "history": _history_summary(),
@@ -147,8 +154,16 @@ def api_generate():
     top_k = min(max(top_k, 0), service.model.cfg.vocab_size if service.ready else 256)
     top_p = min(max(top_p, 0.05), 1.0)
 
-    if not service.ready or not service.load():
-        return jsonify({"error": "no trained checkpoint found yet"}), 503
+    if not service.ready:
+        try:
+            service.load()
+        except Exception:  # noqa: BLE001
+            pass
+    if not service.ready:
+        return jsonify({
+            "error": "තවම checkpoint එකක් නැහැ — training දුවන ගමන්. "
+                     "Training page එකේ progress එක බලන්න."
+        }), 503
 
     started = time.time()
     with _generation_lock, service.lock:
