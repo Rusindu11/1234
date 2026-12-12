@@ -1,4 +1,4 @@
-const CACHE_NAME = "minigpt-shell-v1";
+const CACHE_NAME = "minigpt-shell-v2";
 const CORE_URLS = [
   "/",
   "/training",

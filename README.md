@@ -34,7 +34,7 @@ for comparison (`checkpoints/gpt_unified.npz` and `gpt_unified_v2.npz`).
 The single-domain checkpoints (`checkpoints/gpt_nano.npz`, `gpt_github.npz`) are
 still in the repo for comparison, but the site serves the unified model only.
 
-No PyTorch. No JAX. No TensorFlow. Local text inference needs no model API key; optional media providers are configured server-side. Everything is ~2,300 lines
+No PyTorch. No JAX. No TensorFlow. Bundled local text inference needs no model API key; optional Ollama local-model and GitHub Models text adapters are configured server-side. Everything is ~2,300 lines
 of readable Python (plus a small Flask front-end) that you can follow from
 `Tensor.backward()` to `model.generate()`.
 
@@ -61,7 +61,7 @@ The site has three pages:
 | `/training` | Dashboard — loss curve, LR schedule, model config, exact commands to retrain |
 | `/integrations` | Capability status and the user-provided image/video/research/agent project references |
 
-The Research menu supports unauthenticated **public GitHub repository search** (rate-limited; it does not search code or the wider web). An optional **GitHub Models AI** chat mode can use a server-side token and model id; access/free quota depends on GitHub account terms.
+The Research menu supports unauthenticated **public GitHub repository search** (rate-limited; it does not search code or the wider web). Text chat can optionally use **Ollama** on a host reachable from the Flask server (local model weights; see `docs/ai-integrations-roadmap.md`) or **GitHub Models AI** with server-side credentials and account-dependent access/quota.
 
 The Flask app serves unified v3 by default and can switch among installed text checkpoints. Conversation history is browser-local. The chat shell is installable as a PWA; its offline cache is only for the app shell, while generation still needs the server. Image/video generation is intentionally disabled in this text-only setup; GitHub’s free API does not provide media inference. Deep web research remains unavailable, and the small local text-completion model is not a dependable assistant.
 

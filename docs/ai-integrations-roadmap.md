@@ -33,6 +33,31 @@ These are candidates for a later adapter review. The current environment does no
 have a video model runtime, GPU, or configured provider, so the UI reports video
 generation as unavailable rather than pretending to generate.
 
+## Local open-weight chat with Ollama
+
+The app includes an opt-in server-side adapter for Ollama's native `/api/chat`
+endpoint. It does not bundle or download model weights, install Ollama, or start
+the Ollama daemon automatically. Install Ollama on the same machine/network
+reachable from the Flask server, pull a model you have permission to use, and
+configure the Flask process:
+
+```sh
+ollama pull qwen2.5:3b
+export OLLAMA_ENABLE=true
+export OLLAMA_MODEL=qwen2.5:3b
+export OLLAMA_BASE_URL=http://127.0.0.1:11434  # default; app-server perspective
+make serve
+```
+
+When those settings are present, choose **Ollama local AI** in the app. A request
+is sent from Flask to the configured Ollama host; prompts are not sent to GitHub
+by this adapter. On a hosted deployment, `127.0.0.1` refers to the deployment
+server, not the user's phone or browser. Use a reachable private endpoint with
+network controls; do not expose Ollama directly to the public internet. Check
+model license, language quality, RAM/GPU requirements, and terms before pulling
+or distributing any model. Availability in the UI means configured, not that
+the Ollama daemon has been probed or verified as running.
+
 ## Optional GitHub Models chat inference
 
 The app includes a server-side OpenAI-compatible chat adapter for GitHub Models.
@@ -70,6 +95,7 @@ directory. The active v3 checkpoint is a 3.49M-parameter character-safe BPE
 text-completion model; it is not an image, video, or robust instruction-following
 model. Checkpoint files and token binaries are local generated artifacts and are
 not committed to Git. The UI includes read-only Repo research, public GitHub
-repository search, and an optional server-side GitHub Models chat adapter. Image
-and Video generation are intentionally disabled; GitHub’s free API does not
-provide those inference capabilities. Deep web research is not connected.
+repository search, an optional local Ollama chat adapter, and an optional
+server-side GitHub Models chat adapter. Image and Video generation are
+intentionally disabled; these text providers do not provide media inference.
+Deep web research is not connected.

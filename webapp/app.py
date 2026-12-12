@@ -298,6 +298,10 @@ def api_capabilities():
         and bool(os.environ.get("GITHUB_MODELS_TOKEN", "").strip())
         and bool(os.environ.get("GITHUB_MODELS_MODEL", "").strip())
     )
+    ollama_enabled = os.environ.get("OLLAMA_ENABLE", "").lower() in {"1", "true", "yes"}
+    ollama_model = os.environ.get("OLLAMA_MODEL", "").strip()
+    ollama_url = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434").strip()
+    ollama_ready = ollama_enabled and bool(ollama_model) and bool(ollama_url)
     return jsonify({
         "modes": [
             {"id": "chat", "label": "Chat", "available": text_ready,
@@ -306,6 +310,10 @@ def api_capabilities():
              "provider": "GitHub Models" if github_models_ready else None,
              "detail": "Optional hosted chat API; account access and free quota depend on GitHub's current plan." if github_models_ready else
                        "Set GITHUB_MODELS_ENABLE=true, GITHUB_MODELS_TOKEN, and GITHUB_MODELS_MODEL server-side; free usage depends on account quota."},
+            {"id": "ollama", "label": "Ollama local AI", "available": ollama_ready,
+             "provider": f"Ollama · {ollama_model}" if ollama_ready else None,
+             "detail": "Local model inference through the Ollama service; prompts go to the configured Ollama host." if ollama_ready else
+                       "Install and run Ollama, pull a model, then set OLLAMA_ENABLE=true and OLLAMA_MODEL on the app server."},
             {"id": "image", "label": "Image", "available": False,
              "detail": "Image generation is intentionally not connected in this text-only setup."},
             {"id": "video", "label": "Video", "available": False,
@@ -476,6 +484,85 @@ def api_github_models_chat():
         return jsonify({"error": "GitHub Models returned an unsupported response format."}), 502
     return jsonify({"completion": completion, "provider": "GitHub Models",
                     "model": model, "usage": result.get("usage")})
+
+
+_OLLAMA_LOCK = threading.Lock()
+_OLLAMA_TIMES: dict[str, list[float]] = {}
+
+
+@app.post("/api/ollama/chat")
+def api_ollama_chat():
+    """Opt-in local Ollama chat adapter; no model weights or credentials are bundled."""
+    if os.environ.get("OLLAMA_ENABLE", "").lower() not in {"1", "true", "yes"}:
+        return jsonify({"error": "Ollama is disabled. Set OLLAMA_ENABLE=true on the app server to opt in."}), 503
+    model = os.environ.get("OLLAMA_MODEL", "").strip()
+    base_url = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434").strip().rstrip("/")
+    parsed_url = urllib.parse.urlparse(base_url)
+    if not model or not parsed_url.scheme in {"http", "https"} or not parsed_url.netloc:
+        return jsonify({"error": "Configure OLLAMA_MODEL and a valid OLLAMA_BASE_URL on the app server."}), 503
+
+    payload = request.get_json(silent=True) or {}
+    messages = payload.get("messages")
+    if not isinstance(messages, list) or not messages or len(messages) > 16:
+        return jsonify({"error": "messages must contain 1 to 16 entries."}), 400
+    clean_messages = []
+    chars = 0
+    for item in messages:
+        if not isinstance(item, dict) or item.get("role") not in {"user", "assistant"}:
+            return jsonify({"error": "message roles must be user or assistant."}), 400
+        content = item.get("content")
+        if not isinstance(content, str) or not content.strip() or len(content) > 4_000:
+            return jsonify({"error": "each message must contain 1 to 4,000 characters."}), 400
+        chars += len(content)
+        clean_messages.append({"role": item["role"], "content": content})
+    if chars > 12_000:
+        return jsonify({"error": "conversation is too long for this endpoint."}), 400
+
+    client = request.remote_addr or "unknown"
+    now = time.time()
+    with _OLLAMA_LOCK:
+        recent = [stamp for stamp in _OLLAMA_TIMES.get(client, []) if now - stamp < 600]
+        if len(recent) >= 10:
+            _OLLAMA_TIMES[client] = recent
+            return jsonify({"error": "Limit reached: ten local chat requests per client every ten minutes."}), 429
+        recent.append(now)
+        _OLLAMA_TIMES[client] = recent
+
+    try:
+        temperature = min(max(float(payload.get("temperature", 0.7)), 0.0), 2.0)
+        max_tokens = min(max(int(payload.get("max_tokens", 500)), 1), 2_000)
+    except (TypeError, ValueError):
+        return jsonify({"error": "invalid generation settings"}), 400
+    body = json.dumps({
+        "model": model, "messages": clean_messages, "stream": False,
+        "options": {"temperature": temperature, "num_predict": max_tokens},
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        f"{base_url}/api/chat", data=body, method="POST",
+        headers={"Content-Type": "application/json", "Accept": "application/json",
+                 "User-Agent": "miniGPT-Ollama"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=180) as response:
+            raw = response.read(1_000_000)
+        result = json.loads(raw.decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return jsonify({"error": "Ollama could not find this model. Run `ollama pull` for the configured model."}), 502
+        return jsonify({"error": f"Ollama returned HTTP {exc.code}. Check that the service and model are running."}), 502
+    except (urllib.error.URLError, TimeoutError):
+        return jsonify({"error": "Could not reach Ollama. Start Ollama and verify OLLAMA_BASE_URL from the app server."}), 502
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return jsonify({"error": "Ollama returned an invalid response."}), 502
+    if not isinstance(result, dict):
+        return jsonify({"error": "Ollama returned an unexpected response."}), 502
+    message = result.get("message") or {}
+    completion = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(completion, str):
+        return jsonify({"error": "Ollama returned no assistant response."}), 502
+    return jsonify({"completion": completion, "provider": "Ollama", "model": model,
+                    "usage": {"prompt_tokens": result.get("prompt_eval_count"),
+                              "completion_tokens": result.get("eval_count")}})
 
 
 @app.post("/api/agent")

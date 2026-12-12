@@ -424,6 +424,7 @@ function showMode(mode) {
       : mode === "video" ? "Describe a video to create…"
       : mode === "agent" ? "Search this repository (e.g. where is tokenizer loading?)…"
       : mode === "github-models" ? "Message GitHub Models AI…"
+      : mode === "ollama" ? "Message your local Ollama model…"
       : mode === "research" ? "Search public GitHub repositories…"
       : "Message miniGPT…";
   }
@@ -452,6 +453,13 @@ function showMode(mode) {
     if (notice) {
       notice.hidden = false;
       notice.textContent = "Hosted chat through GitHub Models. Prompts are sent to GitHub; access and any free quota depend on your account and current plan.";
+    }
+    return;
+  }
+  if (capability?.available && mode === "ollama") {
+    if (notice) {
+      notice.hidden = false;
+      notice.textContent = "Local-model inference through the Ollama service configured on the app server. Prompts go to that configured host, not GitHub.";
     }
     return;
   }
@@ -526,11 +534,12 @@ function bindPlayground() {
     const useRepoAgent = state.mode === "agent";
     const useGitHubSearch = state.mode === "research";
     const useGitHubModels = state.mode === "github-models";
-    if (useGitHubModels && !(state.capabilities.modes || []).find((item) => item.id === "github-models")?.available) {
-      showMode("github-models");
+    const useOllama = state.mode === "ollama";
+    if ((useGitHubModels || useOllama) && !(state.capabilities.modes || []).find((item) => item.id === state.mode)?.available) {
+      showMode(state.mode);
       return;
     }
-    if (state.mode !== "chat" && !useRepoAgent && !useGitHubSearch && !useGitHubModels) {
+    if (state.mode !== "chat" && !useRepoAgent && !useGitHubSearch && !useGitHubModels && !useOllama) {
       showMode(state.mode);
       return;
     }
@@ -555,9 +564,9 @@ function bindPlayground() {
     const meta = $("#chat-meta");
     button.disabled = true;
     button.textContent = "…";
-    meta.textContent = useRepoAgent ? "Searching local source files" : useGitHubSearch ? "Searching public GitHub repositories" : useGitHubModels ? "Sending chat to GitHub Models" : "Generating locally";
+    meta.textContent = useRepoAgent ? "Searching local source files" : useGitHubSearch ? "Searching public GitHub repositories" : useGitHubModels ? "Sending chat to GitHub Models" : useOllama ? "Generating with local Ollama" : "Generating locally";
     const body = useRepoAgent || useGitHubSearch ? { query: question }
-      : useGitHubModels ? {
+      : useGitHubModels || useOllama ? {
           messages: chat.messages.filter((message) => !message.pending).slice(-16)
             .map((message) => ({ role: message.role, content: message.content })),
           temperature: Number($("#temperature")?.value || 0.7),
@@ -575,17 +584,19 @@ function bindPlayground() {
       seed: $("#seed")?.value ? Number($("#seed").value) : null,
     };
     try {
-      const endpoint = useRepoAgent ? "/api/agent" : useGitHubSearch ? "/api/github/search" : useGitHubModels ? "/api/github/models/chat" : "/api/generate";
+      const endpoint = useRepoAgent ? "/api/agent" : useGitHubSearch ? "/api/github/search" : useGitHubModels ? "/api/github/models/chat" : useOllama ? "/api/ollama/chat" : "/api/generate";
       const response = await fetch(endpoint, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       let data = await response.json();
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-      if (useGitHubModels) {
+      if (useGitHubModels || useOllama) {
         assistantMessage.content = data.completion || "";
         const usage = data.usage || {};
-        meta.textContent = `GitHub Models · ${data.model || "configured model"}` +
-          (usage.total_tokens ? ` · ${usage.total_tokens} tokens` : "");
+        const provider = useOllama ? "Ollama" : "GitHub Models";
+        const tokenCount = useOllama ? (usage.completion_tokens || 0) : (usage.total_tokens || 0);
+        meta.textContent = `${provider} · ${data.model || "configured model"}` +
+          (tokenCount ? ` · ${tokenCount} tokens` : "");
       } else if (useGitHubSearch) {
         const repos = data.results || [];
         assistantMessage.content = repos.length
