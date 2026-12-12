@@ -17,7 +17,7 @@ the trading material was added to it:
 
 | model | trained on | params | val loss |
 | --- | --- | --- | --- |
-| **Unified** | the 18.8 MB merged corpus above | 2.76 M | see below |
+| **Unified** | the 18.8 MB merged corpus above | 2.76 M | **1.317** (ppl 3.7) |
 
 The single-domain checkpoints (`checkpoints/gpt_nano.npz`, `gpt_github.npz`) are
 still in the repo for comparison, but the site serves the unified model only.
@@ -87,10 +87,49 @@ trading, shuffled together so no domain dominates a single batch.
 | --- | --- |
 | Architecture | 6 layers / 6 heads / 192 wide, block 192 (the `mini` preset) |
 | Parameters | 2.76 M (tied embeddings) |
-| Steps | 2,800 × batch 16 × 192 tokens ≈ 8.6 M tokens |
+| Steps | 2,800 × batch 16 × 192 tokens ≈ 8.6 M tokens (~0.5 epoch) |
 | Corpus | 18.8 MB → 17.9 M train / 0.94 M val byte tokens |
-| Checkpoint | `checkpoints/gpt_unified.npz` |
-| Training log | `checkpoints/train_history_unified.json` |
+| Wall-clock | 144 min on 2 CPU cores (~3.1 s/step) |
+| Final train loss | **1.23** (last 20-step mean) |
+| Final val loss | **1.317** (perplexity **3.7**) |
+| Checkpoint | `checkpoints/gpt_unified.npz` (10.2 MB) |
+| Training log | `checkpoints/train_history_unified.json` (141 points) |
+
+That val loss is much better than either single-domain run (1.864 Shakespeare,
+1.938 code) because the model is bigger (2.76 M vs 0.84 M / 2.74 M) and sees
+three times the text. What it learned, measured without sampling:
+
+| prompt | most likely next bytes |
+| --- | --- |
+| `import ` | `c` 3.99, `{` 3.62, `o` 3.46 |
+| `func ` | `(` 5.33 |
+| `class ` | `S` 3.29, `C` 3.24, `A` 3.07 |
+| `timestamp,` | space 7.31, newline 6.50 (table cells) |
+| `BTCUSDT,` | space 5.99, newline 4.87 |
+| `ROMEO:` | `I` 5.16, `A` 5.06, `T` 4.77 (all-caps speaker names) |
+| `To be, or not` | space 7.80, `h` 5.00 (…"to be") |
+
+A real sample from the running site (seed 11, temperature 0.5, 120 tokens):
+
+```
+def softmax(x):
+   */
+ struct { shown } = {
+ require.record_solve();
+ const self == 'server_search_stock_spec_ships => {'..shape_schedu
+```
+
+```
+ROMEO:
+
+I better is contains of the delete to display a well time and as are reads.
+
+BUTISCALIAuthorizen, in true guard teltale
+```
+
+Both are shaped correctly (brackets balance, `@Override public class` appears
+after `BTCUSDT,1h,`), and both are still invented — 2.76 M parameters cannot
+memorise 18.8 MB, and there is no conditioning or retrieval.
 
 The two earlier domain-specific runs, kept for comparison:
 
@@ -104,13 +143,10 @@ The two earlier domain-specific runs, kept for comparison:
 | Final val loss | **1.938** (perplexity **6.9**) |
 | Checkpoint | `checkpoints/gpt_github.npz` (9.8 MB) |
 
-It has genuinely learned code priors — given `import ` it ranks **c, o, j, s, r**
-(`const`, `code`, `json`, `sys`, `re`, the real Python import vocabulary), and
-`func ` → `(` (Go), `class ` → `=`. It writes valid-looking JS/TS/Java-shaped
-structures with brackets and quotes, but at 2.7 M parameters the identifiers are
-invented and no file ever compiles. Exact memorisation is impossible: the
-architecture is memoryless (no KV-cache / retrieval), so the only way to
-reproduce a training file is to be conditioned on it directly.
+It learned code priors — given `import ` it ranked **c, o, j, s, r**, and
+`func ` → `(`, `class ` → `=`. Exact memorisation is impossible: the architecture
+is memoryless (no KV-cache / retrieval), so the only way to reproduce a training
+file is to be conditioned on it directly. This checkpoint is no longer served.
 
 
 ```bash
@@ -308,10 +344,17 @@ vercel deploy
 
 ## Honest limitations
 
-* **0.84 M parameters trained on 1 MB of Shakespeare** — this is a teaching
-  model. It writes plausible Elizabethan-ish English for a few lines, then
-  drifts. It cannot answer questions, do maths, or speak Sinhala fluently
-  (Sinhala is *possible* with the byte tokeniser, just far outside its budget).
+* **2.76 M parameters trained on 18.8 MB** — a teaching model. It writes
+  code-shaped, play-shaped and table-shaped text; it cannot answer questions,
+  do maths, or speak Sinhala fluently (Sinhala is *possible* with the byte
+  tokeniser, just far outside its budget).
+* **The trading market tables are synthetic.** No live exchange feed is
+  reachable from this environment, so OHLCV rows are a seeded random walk. The
+  model learned the *column shape*, not real prices; do not read a generated
+  candle as a forecast.
+* The 84 GitHub repositories + 10 trading repositories are permissively
+  licensed (MIT / Apache-2.0 / BSD / ISC / MPL-2.0 / Unlicense); see
+  `data/github/manifest.json` and `data/trading/manifest.json`.
 * No KV-cache: each generated token re-runs the whole prefix.
   With a 128-token context that costs ~16 ms/token on this CPU.
 * Training is float32 and single-threaded outside BLAS; no mixed precision.

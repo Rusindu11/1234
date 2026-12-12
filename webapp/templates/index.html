@@ -11,7 +11,8 @@
     ඔක්කොම <span class="mono">numpy</span> වලින් පේළියෙන් පේළිය ලියලා තියෙනවා.
   </p>
   <p class="lede subtle">
-    ⚠️ ඇත්තටම කියනවා නම්: මේක <strong>2.76M parameter</strong> පොඩි model එකක්.
+    ⚠️ ඇත්තටම කියනවා නම්: මේක <strong>2.76M parameter</strong> පොඩි model එකක්
+    (val loss <strong>1.317</strong>, perplexity 3.7).
     කලින් තිබුණු Shakespeare model එකයි GitHub code model එකයි දැන්
     <strong>එකම model එකකට</strong> එකතු කරලා, ඒකට ඔයාගේ
     <strong>trading data</strong> එකත් දාලා තියෙනවා — මුළු corpus එක
@@ -20,7 +21,9 @@
     ඒ නිසා මේක "ප්‍රශ්නවලට උත්තර දෙන" chatbot එකක් නෙවෙයි — එයා දන්නේ
     ඔයා දෙන පටන් ගැනීමෙන් <em>ඒ වගේම</em> text එකක් ලියන එක විතරයි.
     උදා: <span class="mono">def softmax(x):</span> හෝ
-    <span class="mono">timestamp,open,high,low,close,volume</span> කියලා දීලා බලන්න.
+    <span class="mono">timestamp,open,high,low,close,volume</span> කියලා දීලා බලන්න —
+    trading market tables synthetic (format එක ඉගෙන ගන්න), ඒත් ඔයාගේ documents
+    verbatim.
   </p>
   <div class="hero-stats" id="hero-stats">
     <div class="stat"><span class="stat-value" data-stat="params">—</span><span class="stat-label">parameters</span></div>
