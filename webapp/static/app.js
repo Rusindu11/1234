@@ -354,6 +354,23 @@ function renderMessages() {
     body.className = "message-text";
     body.textContent = message.content;
     content.append(label, body);
+    if (Array.isArray(message.links) && message.links.length) {
+      const links = document.createElement("div");
+      links.className = "research-links";
+      message.links.forEach((item) => {
+        try {
+          const url = new URL(item.url);
+          if (url.protocol !== "https:" || url.hostname !== "github.com") return;
+          const link = document.createElement("a");
+          link.href = url.href;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = `${item.name} ↗`;
+          links.append(link);
+        } catch (_) { /* ignore malformed external links */ }
+      });
+      if (links.childElementCount) content.append(links);
+    }
     if (Array.isArray(message.media) && message.media.length) {
       const media = document.createElement("div");
       media.className = `generated-media ${message.mediaType === "video" ? "generated-video" : "generated-images"}`;
@@ -438,6 +455,7 @@ function showMode(mode) {
     promptInput.placeholder = mode === "image" ? "Describe an image to create…"
       : mode === "video" ? "Describe a video to create…"
       : mode === "agent" ? "Search this repository (e.g. where is tokenizer loading?)…"
+      : mode === "research" ? "Search public GitHub repositories…"
       : "Message miniGPT…";
   }
   if (mode === "chat") {
@@ -450,7 +468,14 @@ function showMode(mode) {
   if (capability?.available && mode === "agent") {
     if (notice) {
       notice.hidden = false;
-      notice.textContent = "Repo research is read-only: it searches local source files and returns file/line citations. It never runs code or searches the web.";
+      notice.textContent = "Repo research is read-only: it searches local source files and returns file/line citations. It never runs code or accesses the network.";
+    }
+    return;
+  }
+  if (capability?.available && mode === "research") {
+    if (notice) {
+      notice.hidden = false;
+      notice.textContent = "Search public GitHub repositories with its unauthenticated free API. This does not search code or the wider web; GitHub rate limits apply.";
     }
     return;
   }
@@ -530,8 +555,9 @@ function bindPlayground() {
     const question = form.value.trim();
     if (!question) return;
     const useRepoAgent = state.mode === "agent";
+    const useGitHubSearch = state.mode === "research";
     const mediaType = ["image", "video"].includes(state.mode) ? state.mode : null;
-    if (state.mode !== "chat" && !useRepoAgent && !mediaType) {
+    if (state.mode !== "chat" && !useRepoAgent && !useGitHubSearch && !mediaType) {
       showMode(state.mode);
       return;
     }
@@ -556,8 +582,8 @@ function bindPlayground() {
     const meta = $("#chat-meta");
     button.disabled = true;
     button.textContent = "…";
-    meta.textContent = useRepoAgent ? "Searching local source files" : mediaType ? `Submitting ${mediaType} job to Replicate` : "Generating locally";
-    const body = useRepoAgent ? { query: question } : mediaType ? { prompt: question } : {
+    meta.textContent = useRepoAgent ? "Searching local source files" : useGitHubSearch ? "Searching public GitHub repositories" : mediaType ? `Submitting ${mediaType} job to Replicate` : "Generating locally";
+    const body = useRepoAgent || useGitHubSearch ? { query: question } : mediaType ? { prompt: question } : {
       model: state.model,
       prompt,
       temperature: Number($("#temperature")?.value || 0.7),
@@ -569,7 +595,7 @@ function bindPlayground() {
       seed: $("#seed")?.value ? Number($("#seed").value) : null,
     };
     try {
-      const endpoint = useRepoAgent ? "/api/agent" : mediaType ? `/api/media/${mediaType}` : "/api/generate";
+      const endpoint = useRepoAgent ? "/api/agent" : useGitHubSearch ? "/api/github/search" : mediaType ? `/api/media/${mediaType}` : "/api/generate";
       const response = await fetch(endpoint, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
@@ -591,6 +617,14 @@ function bindPlayground() {
         assistantMessage.media = urls;
         assistantMessage.mediaType = mediaType;
         meta.textContent = `${mediaType === "video" ? "Video" : "Image"} ready · Replicate`;
+      } else if (useGitHubSearch) {
+        const repos = data.results || [];
+        assistantMessage.content = repos.length
+          ? `Public GitHub repository search for “${question}” · ${repos.length} results\n\n` +
+            repos.map((repo) => `• ${repo.name} · ★ ${Number(repo.stars || 0).toLocaleString()} · ${repo.language || "mixed"}${repo.license ? ` · ${repo.license}` : ""}\n  ${repo.description || "No description provided."}`).join("\n\n")
+          : `No public repositories matched “${question}”. Try a shorter query or GitHub qualifiers like topic:python.`;
+        assistantMessage.links = repos.map((repo) => ({ name: repo.name, url: repo.url }));
+        meta.textContent = `${repos.length} public repos · GitHub free API${data.cached ? " · cached" : ""}`;
       } else if (useRepoAgent) {
         const matches = data.results || [];
         assistantMessage.content = matches.length

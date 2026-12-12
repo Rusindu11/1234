@@ -67,7 +67,7 @@ minutes, and polls prediction status; returned media URLs must use HTTPS.
 - [Locally Uncensored](https://github.com/PurpleDoubleD/locally-uncensored)
 - [ChatHub](https://github.com/chathub-dev/chathub)
 
-The app now offers a narrow, read-only repository search mode with file-and-line citations. It does not execute tools, read excluded data/checkpoint directories, or access the network. Deep web research remains unavailable until a grounded search connector is added with citations and explicit permissions.
+The app offers two bounded discovery modes: read-only search over local source files with file/line citations, and unauthenticated public GitHub repository search via `api.github.com` (short cache and local rate guard). Neither downloads or executes repository code. GitHub code search requires authentication, and general deep web research is not implemented. Search queries are sent to GitHub when the user chooses that mode.
 
 ## Current local model inventory
 

@@ -109,6 +109,8 @@ def main() -> None:
     capabilities = client.get("/api/capabilities").get_json()
     check("capabilities distinguish connected and unavailable modes",
           {mode["id"] for mode in capabilities["modes"]} >= {"chat", "image", "video", "research", "agent"})
+    check("GitHub public repository search is available without a token",
+          next(mode for mode in capabilities["modes"] if mode["id"] == "research")["available"] is True)
     media_modes = [mode for mode in capabilities["modes"] if mode["id"] in {"image", "video"}]
     check("media modes expose configuration-backed readiness",
           len(media_modes) == 2 and all((mode.get("provider") == "Replicate") if mode["available"]

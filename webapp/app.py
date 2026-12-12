@@ -15,6 +15,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import numpy as np
@@ -308,8 +309,9 @@ def api_capabilities():
              "provider": "Replicate" if video_ready else None,
              "detail": "Configured through Replicate." if video_ready else
                        "Set REPLICATE_ENABLE_MEDIA=true plus REPLICATE_API_TOKEN and REPLICATE_VIDEO_MODEL server-side."},
-            {"id": "research", "label": "Research", "available": False,
-             "detail": "A web-search tool and a stronger instruction-following model are not connected."},
+            {"id": "research", "label": "GitHub search", "available": True,
+             "provider": "GitHub API",
+             "detail": "Searches public GitHub repositories without a token; this is repository discovery, not general web or code search."},
             {"id": "agent", "label": "Repo research", "available": True,
              "detail": "Read-only local source search with file-and-line citations. It does not execute code or access the network."},
         ],
@@ -457,6 +459,80 @@ def api_media_status(modality: str, prediction_id: str):
         return jsonify({"error": str(exc)}), 502
     return jsonify({"id": result.get("id"), "status": result.get("status"),
                     "output": result.get("output"), "error": result.get("error")})
+
+
+_GITHUB_SEARCH_LOCK = threading.Lock()
+_GITHUB_SEARCH_TIMES: list[float] = []
+_GITHUB_SEARCH_CACHE: dict[str, tuple[float, list[dict]]] = {}
+
+
+@app.post("/api/github/search")
+def api_github_search():
+    """Unauthenticated GitHub repository discovery (not code search)."""
+    payload = request.get_json(silent=True) or {}
+    query = str(payload.get("query", "")).strip()
+    if not query:
+        return jsonify({"error": "query is required"}), 400
+    if len(query) > 256:
+        return jsonify({"error": "query must be 256 characters or fewer"}), 400
+
+    now = time.time()
+    key = query.casefold()
+    with _GITHUB_SEARCH_LOCK:
+        cached = _GITHUB_SEARCH_CACHE.get(key)
+        if cached and cached[0] > now:
+            return jsonify({"query": query, "cached": True, "results": cached[1],
+                            "note": "Public GitHub repository search; not code search."})
+        _GITHUB_SEARCH_TIMES[:] = [stamp for stamp in _GITHUB_SEARCH_TIMES if now - stamp < 60]
+        if len(_GITHUB_SEARCH_TIMES) >= 7:
+            return jsonify({"error": "GitHub search quota is busy. Try again in a minute."}), 429
+        _GITHUB_SEARCH_TIMES.append(now)
+
+    params = urllib.parse.urlencode({"q": query, "sort": "stars", "order": "desc", "per_page": 5})
+    req = urllib.request.Request(
+        f"https://api.github.com/search/repositories?{params}",
+        headers={"Accept": "application/vnd.github+json",
+                 "X-GitHub-Api-Version": "2022-11-28",
+                 "User-Agent": "miniGPT-public-repo-search"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as response:
+            raw = response.read(1_000_000)
+        data = json.loads(raw.decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code in {403, 429}:
+            return jsonify({"error": "GitHub public API rate limit reached. Please wait and retry."}), 429
+        return jsonify({"error": f"GitHub API returned HTTP {exc.code}."}), 502
+    except (urllib.error.URLError, TimeoutError):
+        return jsonify({"error": "Could not reach api.github.com from the app server."}), 502
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return jsonify({"error": "GitHub returned an invalid response."}), 502
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        return jsonify({"error": "GitHub returned an unexpected response format."}), 502
+
+    results = []
+    for repo in data.get("items", [])[:5]:
+        if not isinstance(repo, dict):
+            continue
+        license_info = repo.get("license") or {}
+        results.append({
+            "name": repo.get("full_name", ""),
+            "description": (repo.get("description") or "")[:300],
+            "url": repo.get("html_url", ""),
+            "stars": repo.get("stargazers_count", 0),
+            "language": repo.get("language"),
+            "license": license_info.get("spdx_id") or license_info.get("name"),
+            "updated_at": repo.get("updated_at"),
+        })
+    with _GITHUB_SEARCH_LOCK:
+        _GITHUB_SEARCH_CACHE[key] = (time.time() + 300, results)
+        if len(_GITHUB_SEARCH_CACHE) > 100:
+            oldest = sorted(_GITHUB_SEARCH_CACHE, key=lambda q: _GITHUB_SEARCH_CACHE[q][0])[:25]
+            for old in oldest:
+                _GITHUB_SEARCH_CACHE.pop(old, None)
+    return jsonify({"query": query, "cached": False, "results": results,
+                    "note": "Public GitHub repository search; not code search."})
 
 
 @app.post("/api/agent")

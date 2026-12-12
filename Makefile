@@ -25,6 +25,7 @@ data:
 
 test:
 	$(PY) tests/test_bpetok.py
+	$(PY) tests/test_github_api.py
 	$(PY) tests/test_replicate_adapter.py
 	$(PY) tests/test_minigpt.py
 	$(PY) tests/test_attention_ref.py

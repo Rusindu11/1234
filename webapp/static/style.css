@@ -628,3 +628,6 @@ body[data-page="integrations"] .nav-links a.active { background:#333; color:whit
 .install-button { padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:#292929; color:#d8d8d8; font-size:11px; cursor:pointer; }
 .install-button:hover { background:#383838; }
 @media (max-width:760px) { .install-button { font-size:10px; padding:5px 7px; } }
+.research-links { display:flex; flex-wrap:wrap; gap:7px; margin-top:10px; }
+.research-links a { padding:6px 9px; border:1px solid rgba(255,255,255,.12); border-radius:8px; background:#262626; color:#b8e5d0; font-size:11px; text-decoration:none; }
+.research-links a:hover { background:#323232; border-color:rgba(255,255,255,.22); }
