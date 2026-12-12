@@ -41,9 +41,7 @@ generation as unavailable rather than pretending to generate.
 - [Locally Uncensored](https://github.com/PurpleDoubleD/locally-uncensored)
 - [ChatHub](https://github.com/chathub-dev/chathub)
 
-The current app has no grounded web-search connector or sandboxed tool executor.
-Agent and research modes remain unavailable until those are implemented with
-explicit permissions, citations, and safe isolation.
+The app now offers a narrow, read-only repository search mode with file-and-line citations. It does not execute tools, read excluded data/checkpoint directories, or access the network. Deep web research remains unavailable until a grounded search connector is added with citations and explicit permissions.
 
 ## Current local model inventory
 

@@ -102,6 +102,14 @@ def main() -> None:
           {mode["id"] for mode in capabilities["modes"]} >= {"chat", "image", "video", "research", "agent"})
     check("image/video modes are not falsely advertised as ready",
           all(not mode["available"] for mode in capabilities["modes"] if mode["id"] in {"image", "video"}))
+    agent = client.post("/api/agent", json={"query": "load_tokenizer"})
+    agent_payload = agent.get_json()
+    check("repo research returns cited local matches",
+          agent.status_code == 200 and any(r["path"] == "minigpt/tokenizer.py" for r in agent_payload["results"]))
+    check("repo research does not traverse excluded data directories",
+          all(not result["path"].startswith(("data/", "checkpoints/")) for result in agent_payload["results"]))
+    check("repo research rejects empty queries",
+          client.post("/api/agent", json={"query": " "}).status_code == 400)
 
     # the merged model must see every domain of the corpus
     sources = client.get("/api/sources").get_json()

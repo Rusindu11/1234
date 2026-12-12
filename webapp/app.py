@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -291,10 +292,86 @@ def api_capabilities():
              "detail": "Video generation needs a dedicated runtime or configured provider."},
             {"id": "research", "label": "Research", "available": False,
              "detail": "A web-search tool and a stronger instruction-following model are not connected."},
-            {"id": "agent", "label": "Agent", "available": False,
-             "detail": "No safe tool-execution backend is configured."},
+            {"id": "agent", "label": "Repo research", "available": True,
+             "detail": "Read-only local source search with file-and-line citations. It does not execute code or access the network."},
         ],
         "note": "Reference projects are not executable integrations; no API keys or external model services are configured.",
+    })
+
+
+@app.post("/api/agent")
+def api_agent():
+    """Read-only repository search. Never executes files or accesses the network."""
+    payload = request.get_json(silent=True) or {}
+    query = str(payload.get("query", "")).strip()
+    if not query:
+        return jsonify({"error": "query is required"}), 400
+    if len(query) > 500:
+        return jsonify({"error": "query must be 500 characters or fewer"}), 400
+
+    terms = {term.casefold() for term in re.findall(r"[\w-]{2,}", query)}
+    stop = {"what", "where", "when", "which", "with", "from", "this", "that",
+            "have", "does", "show", "tell", "find", "about", "please", "the", "and"}
+    terms -= stop
+    if not terms:
+        terms = {query.casefold()}
+
+    allowed_dirs = ("minigpt", "scripts", "webapp", "tests", "docs")
+    allowed_root_files = {"README.md", "Makefile"}
+    allowed_exts = {".py", ".js", ".html", ".css", ".md"}
+    ignored_dirs = {".git", ".venv", "__pycache__", "node_modules", "checkpoints",
+                    "data", "build", "dist", "coverage"}
+    hits = []
+    scanned = 0
+
+    def consider(path: str) -> None:
+        nonlocal scanned
+        try:
+            if os.path.islink(path) or os.path.getsize(path) > 1_000_000:
+                return
+            with open(path, encoding="utf-8", errors="ignore") as fh:
+                lines = fh.readlines()
+        except OSError:
+            return
+        scanned += 1
+        rel = os.path.relpath(path, REPO_ROOT).replace(os.sep, "/")
+        filename_terms = set(re.findall(r"[\w-]{2,}", os.path.basename(path).casefold()))
+        for number, line in enumerate(lines, 1):
+            lower = line.casefold()
+            matching = [term for term in terms if term in lower]
+            if not matching:
+                continue
+            score = len(matching) + 2 * len(filename_terms & terms)
+            excerpt = " ".join(line.strip().split())
+            if len(excerpt) > 240:
+                excerpt = excerpt[:237] + "..."
+            hits.append({"path": rel, "line": number, "excerpt": excerpt, "score": score})
+
+    for directory in allowed_dirs:
+        base = os.path.join(REPO_ROOT, directory)
+        if not os.path.isdir(base):
+            continue
+        for current, dirs, files in os.walk(base, followlinks=False):
+            dirs[:] = [name for name in dirs if name not in ignored_dirs and not name.startswith(".")]
+            for filename in files:
+                if os.path.splitext(filename)[1].lower() in allowed_exts:
+                    consider(os.path.join(current, filename))
+                    if scanned >= 1200:
+                        break
+            if scanned >= 1200:
+                break
+    for filename in allowed_root_files:
+        path = os.path.join(REPO_ROOT, filename)
+        if os.path.isfile(path):
+            consider(path)
+
+    hits.sort(key=lambda item: (-item["score"], item["path"], item["line"]))
+    return jsonify({
+        "kind": "read_only_repo_search",
+        "query": query,
+        "scanned_files": scanned,
+        "results": hits[:12],
+        "note": "Read-only local search only. No source code was executed and no network search was performed.",
     })
 
 

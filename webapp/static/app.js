@@ -406,6 +406,13 @@ function showMode(mode) {
     return;
   }
   const capability = (state.capabilities.modes || []).find((item) => item.id === mode);
+  if (capability?.available && mode === "agent") {
+    if (notice) {
+      notice.hidden = false;
+      notice.textContent = "Repo research is read-only: it searches local source files and returns file/line citations. It never runs code or searches the web.";
+    }
+    return;
+  }
   if (notice) {
     notice.hidden = false;
     notice.innerHTML = `<b>${escapeHtml(capability?.label || mode)} isn’t connected yet.</b> ${escapeHtml(capability?.detail || "No backend is configured.")} <a href="/integrations">See integration notes.</a>`;
@@ -470,10 +477,11 @@ function bindPlayground() {
   const send = async () => {
     const question = form.value.trim();
     if (!question) return;
-    if (state.mode !== "chat") {
+    if (state.mode !== "chat" && state.mode !== "agent") {
       showMode(state.mode);
       return;
     }
+    const useRepoAgent = state.mode === "agent";
     const chat = activeConversation();
     if (!chat) return;
     chat.model = state.model;
@@ -496,7 +504,7 @@ function bindPlayground() {
     button.disabled = true;
     button.textContent = "…";
     meta.textContent = "Generating locally";
-    const body = {
+    const body = useRepoAgent ? { query: question } : {
       model: state.model,
       prompt,
       temperature: Number($("#temperature")?.value || 0.7),
@@ -508,14 +516,23 @@ function bindPlayground() {
       seed: $("#seed")?.value ? Number($("#seed").value) : null,
     };
     try {
-      const response = await fetch("/api/generate", {
+      const response = await fetch(useRepoAgent ? "/api/agent" : "/api/generate", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-      assistantMessage.content = data.completion || "";
+      if (useRepoAgent) {
+        const matches = data.results || [];
+        assistantMessage.content = matches.length
+          ? `Read-only repository search for “${question}” · ${matches.length} matches\n\n` +
+            matches.map((hit) => `• ${hit.path}:${hit.line}\n  ${hit.excerpt}`).join("\n\n")
+          : `No matching source lines found for “${question}”. Try a distinctive function, file, or term.`;
+        meta.textContent = `Local search · ${data.scanned_files} files · ${matches.length} matches`;
+      } else {
+        assistantMessage.content = data.completion || "";
+        meta.textContent = `${data.elapsed_ms} ms · ${data.generated_tokens} tokens · ${data.model?.label || "local model"}`;
+      }
       assistantMessage.pending = false;
-      meta.textContent = `${data.elapsed_ms} ms · ${data.generated_tokens} tokens · ${data.model?.label || "local model"}`;
       saveConversations();
       renderMessages();
     } catch (error) {
