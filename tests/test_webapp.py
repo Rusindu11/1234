@@ -100,8 +100,10 @@ def main() -> None:
     capabilities = client.get("/api/capabilities").get_json()
     check("capabilities distinguish connected and unavailable modes",
           {mode["id"] for mode in capabilities["modes"]} >= {"chat", "image", "video", "research", "agent"})
-    check("image/video modes are not falsely advertised as ready",
-          all(not mode["available"] for mode in capabilities["modes"] if mode["id"] in {"image", "video"}))
+    media_modes = [mode for mode in capabilities["modes"] if mode["id"] in {"image", "video"}]
+    check("media modes expose configuration-backed readiness",
+          len(media_modes) == 2 and all((mode.get("provider") == "Replicate") if mode["available"]
+                                        else "REPLICATE_" in mode["detail"] for mode in media_modes))
     agent = client.post("/api/agent", json={"query": "load_tokenizer"})
     agent_payload = agent.get_json()
     check("repo research returns cited local matches",

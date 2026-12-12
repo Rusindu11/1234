@@ -14,6 +14,8 @@ import re
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 
 import numpy as np
 from flask import Flask, jsonify, render_template, request
@@ -282,21 +284,171 @@ def api_models():
 def api_capabilities():
     """Report honestly which modalities have a runnable backend right now."""
     text_ready = any(os.path.exists(spec["file"]) for spec in REGISTRY.values())
+    replicate_token = bool(os.environ.get("REPLICATE_API_TOKEN", "").strip())
+    media_enabled = os.environ.get("REPLICATE_ENABLE_MEDIA", "").lower() in {"1", "true", "yes"}
+    image_ready = media_enabled and replicate_token and bool(os.environ.get("REPLICATE_IMAGE_MODEL", "").strip())
+    video_ready = media_enabled and replicate_token and bool(os.environ.get("REPLICATE_VIDEO_MODEL", "").strip())
     return jsonify({
         "modes": [
             {"id": "chat", "label": "Chat", "available": text_ready,
              "detail": "Local experimental text-completion checkpoints."},
-            {"id": "image", "label": "Image", "available": False,
-             "detail": "No image model or configured provider is installed."},
-            {"id": "video", "label": "Video", "available": False,
-             "detail": "Video generation needs a dedicated runtime or configured provider."},
+            {"id": "image", "label": "Image", "available": image_ready,
+             "provider": "Replicate" if image_ready else None,
+             "detail": "Configured through Replicate." if image_ready else
+                       "Set REPLICATE_ENABLE_MEDIA=true plus REPLICATE_API_TOKEN and REPLICATE_IMAGE_MODEL server-side."},
+            {"id": "video", "label": "Video", "available": video_ready,
+             "provider": "Replicate" if video_ready else None,
+             "detail": "Configured through Replicate." if video_ready else
+                       "Set REPLICATE_ENABLE_MEDIA=true plus REPLICATE_API_TOKEN and REPLICATE_VIDEO_MODEL server-side."},
             {"id": "research", "label": "Research", "available": False,
              "detail": "A web-search tool and a stronger instruction-following model are not connected."},
             {"id": "agent", "label": "Repo research", "available": True,
              "detail": "Read-only local source search with file-and-line citations. It does not execute code or access the network."},
         ],
-        "note": "Reference projects are not executable integrations; no API keys or external model services are configured.",
+        "note": "Replicate credentials stay server-side. Only configured hosted image/video models are callable; reference projects are not executed by this app.",
     })
+
+
+REPLICATE_API = "https://api.replicate.com/v1"
+_MEDIA_RATE_LOCK = threading.Lock()
+_MEDIA_REQUESTS: dict[str, list[float]] = {}
+
+
+def _consume_media_quota() -> bool:
+    """Small per-process guard against accidental repeated paid generations."""
+    now = time.time()
+    client = request.remote_addr or "unknown"
+    with _MEDIA_RATE_LOCK:
+        recent = [stamp for stamp in _MEDIA_REQUESTS.get(client, []) if now - stamp < 600]
+        if len(recent) >= 3:
+            _MEDIA_REQUESTS[client] = recent
+            return False
+        recent.append(now)
+        _MEDIA_REQUESTS[client] = recent
+        return True
+
+
+def _replicate_target(modality: str) -> tuple[str, str | None]:
+    model = os.environ.get(f"REPLICATE_{modality.upper()}_MODEL", "").strip()
+    version = os.environ.get(f"REPLICATE_{modality.upper()}_VERSION", "").strip() or None
+    if not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+", model):
+        raise ValueError(f"Configure REPLICATE_{modality.upper()}_MODEL as owner/model.")
+    if version and not re.fullmatch(r"[A-Za-z0-9]{32,64}", version):
+        raise ValueError(f"REPLICATE_{modality.upper()}_VERSION must be a version hash.")
+    return model, version
+
+
+def _replace_prompt(value, prompt: str):
+    if isinstance(value, str):
+        return value.replace("{{prompt}}", prompt)
+    if isinstance(value, list):
+        return [_replace_prompt(item, prompt) for item in value]
+    if isinstance(value, dict):
+        return {key: _replace_prompt(item, prompt) for key, item in value.items()}
+    return value
+
+
+def _replicate_input(modality: str, prompt: str) -> dict:
+    template = os.environ.get(f"REPLICATE_{modality.upper()}_INPUT_JSON", "").strip()
+    if not template:
+        return {"prompt": prompt}
+    if "{{prompt}}" not in template:
+        raise ValueError("Input template must include {{prompt}} in a string value.")
+    try:
+        value = json.loads(template)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"REPLICATE_{modality.upper()}_INPUT_JSON must be valid JSON.") from exc
+    if not isinstance(value, dict):
+        raise ValueError("Replicate model input template must be a JSON object.")
+    return _replace_prompt(value, prompt)
+
+
+def _replicate_request(method: str, path: str, payload: dict | None = None) -> dict:
+    token = os.environ.get("REPLICATE_API_TOKEN", "").strip()
+    if not token:
+        raise ValueError("Set REPLICATE_API_TOKEN in the server environment.")
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(
+        f"{REPLICATE_API}{path}", data=data, method=method,
+        headers={"Authorization": f"Bearer {token}",
+                 "Content-Type": "application/json", "Prefer": "wait=10"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as response:
+            raw = response.read(1_000_000)
+    except urllib.error.HTTPError as exc:
+        # Never reflect provider headers or authorization details to the client.
+        detail = "Provider rejected the request. Check model slug, input schema, and account access."
+        try:
+            provider_body = json.loads(exc.read(64_000).decode("utf-8", "replace"))
+            if isinstance(provider_body, dict) and isinstance(provider_body.get("detail"), str):
+                detail = provider_body["detail"][:300]
+        except Exception:
+            pass
+        if token:
+            detail = detail.replace(token, "[redacted]")
+        raise RuntimeError(f"Replicate returned HTTP {exc.code}: {detail}") from None
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise RuntimeError("Could not reach Replicate from the application server.") from None
+    try:
+        response_data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise RuntimeError("Replicate returned an invalid response.") from None
+    if not isinstance(response_data, dict):
+        raise RuntimeError("Replicate returned an unexpected response format.")
+    return response_data
+
+
+@app.post("/api/media/<modality>")
+def api_media_create(modality: str):
+    if modality not in {"image", "video"}:
+        return jsonify({"error": "unsupported media type"}), 404
+    payload = request.get_json(silent=True) or {}
+    prompt = str(payload.get("prompt", "")).strip()
+    if not prompt:
+        return jsonify({"error": "prompt is required"}), 400
+    if len(prompt) > 2_000:
+        return jsonify({"error": "prompt must be 2,000 characters or fewer"}), 400
+    if os.environ.get("REPLICATE_ENABLE_MEDIA", "").lower() not in {"1", "true", "yes"}:
+        return jsonify({"error": "Media generation is disabled. Set REPLICATE_ENABLE_MEDIA=true to explicitly enable paid jobs."}), 503
+    try:
+        model, version = _replicate_target(modality)
+        model_input = _replicate_input(modality, prompt)
+        if version:
+            body = {"version": version, "input": model_input}
+            path = "/predictions"
+        else:
+            body = {"input": model_input}
+            path = f"/models/{model}/predictions"
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 503
+    if not _consume_media_quota():
+        return jsonify({"error": "Rate limit: up to 3 media jobs per client every 10 minutes."}), 429
+    try:
+        result = _replicate_request("POST", path, body)
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 502
+    if not result.get("id"):
+        return jsonify({"error": "Replicate returned no prediction id."}), 502
+    return jsonify({"id": result.get("id"), "status": result.get("status"),
+                    "output": result.get("output"), "error": result.get("error"),
+                    "model": model}), 202 if result.get("status") in {"starting", "processing"} else 200
+
+
+@app.get("/api/media/<modality>/<prediction_id>")
+def api_media_status(modality: str, prediction_id: str):
+    if modality not in {"image", "video"}:
+        return jsonify({"error": "unsupported media type"}), 404
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,100}", prediction_id):
+        return jsonify({"error": "invalid prediction id"}), 400
+    try:
+        result = _replicate_request("GET", f"/predictions/{prediction_id}")
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 503
+    except RuntimeError as exc:
+        return jsonify({"error": str(exc)}), 502
+    return jsonify({"id": result.get("id"), "status": result.get("status"),
+                    "output": result.get("output"), "error": result.get("error")})
 
 
 @app.post("/api/agent")

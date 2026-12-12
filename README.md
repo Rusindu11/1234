@@ -34,7 +34,7 @@ for comparison (`checkpoints/gpt_unified.npz` and `gpt_unified_v2.npz`).
 The single-domain checkpoints (`checkpoints/gpt_nano.npz`, `gpt_github.npz`) are
 still in the repo for comparison, but the site serves the unified model only.
 
-No PyTorch. No JAX. No TensorFlow. No model API keys. Everything is ~2,300 lines
+No PyTorch. No JAX. No TensorFlow. Local text inference needs no model API key; optional media providers are configured server-side. Everything is ~2,300 lines
 of readable Python (plus a small Flask front-end) that you can follow from
 `Tensor.backward()` to `model.generate()`.
 

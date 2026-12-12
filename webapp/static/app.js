@@ -354,6 +354,38 @@ function renderMessages() {
     body.className = "message-text";
     body.textContent = message.content;
     content.append(label, body);
+    if (Array.isArray(message.media) && message.media.length) {
+      const media = document.createElement("div");
+      media.className = `generated-media ${message.mediaType === "video" ? "generated-video" : "generated-images"}`;
+      message.media.forEach((rawUrl) => {
+        let url;
+        try {
+          url = new URL(rawUrl, location.origin);
+        } catch (_) {
+          return;
+        }
+        if (url.protocol !== "https:") return;
+        const link = document.createElement("a");
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = message.mediaType === "video" ? "Open video ↗" : "Open image ↗";
+        if (message.mediaType === "video") {
+          const video = document.createElement("video");
+          video.src = url.href;
+          video.controls = true;
+          video.playsInline = true;
+          media.append(video, link);
+        } else {
+          const image = document.createElement("img");
+          image.src = url.href;
+          image.alt = "Generated image";
+          image.loading = "lazy";
+          media.append(image, link);
+        }
+      });
+      if (media.childElementCount) content.append(media);
+    }
     article.append(avatar, content);
     list.append(article);
   });
@@ -401,8 +433,17 @@ function showMode(mode) {
   state.mode = mode;
   $$(".mode-item").forEach((button) => button.classList.toggle("active", button.dataset.mode === mode));
   const notice = $("#mode-notice");
+  const promptInput = $("#prompt");
+  if (promptInput && mode !== "chat") {
+    promptInput.placeholder = mode === "image" ? "Describe an image to create…"
+      : mode === "video" ? "Describe a video to create…"
+      : mode === "agent" ? "Search this repository (e.g. where is tokenizer loading?)…"
+      : "Message miniGPT…";
+  }
   if (mode === "chat") {
     if (notice) notice.hidden = true;
+    const prompt = $("#prompt");
+    if (prompt) prompt.placeholder = "Message miniGPT… (Enter to send)";
     return;
   }
   const capability = (state.capabilities.modes || []).find((item) => item.id === mode);
@@ -410,6 +451,13 @@ function showMode(mode) {
     if (notice) {
       notice.hidden = false;
       notice.textContent = "Repo research is read-only: it searches local source files and returns file/line citations. It never runs code or searches the web.";
+    }
+    return;
+  }
+  if (capability?.available && ["image", "video"].includes(mode)) {
+    if (notice) {
+      notice.hidden = false;
+      notice.textContent = `${capability.label} generation is configured through ${capability.provider || "Replicate"}. Enter a prompt below; generation may take a few minutes.`;
     }
     return;
   }
@@ -424,6 +472,10 @@ async function loadCapabilities() {
   try {
     const response = await fetch("/api/capabilities");
     state.capabilities = await response.json();
+    (state.capabilities.modes || []).forEach((mode) => {
+      const badge = $(`.mode-item[data-mode="${mode.id}"] small`);
+      if (badge && mode.available) badge.textContent = mode.provider || (mode.id === "agent" ? "local" : "ready");
+    });
   } catch (_) {
     state.capabilities = { modes: [] };
   }
@@ -477,11 +529,12 @@ function bindPlayground() {
   const send = async () => {
     const question = form.value.trim();
     if (!question) return;
-    if (state.mode !== "chat" && state.mode !== "agent") {
+    const useRepoAgent = state.mode === "agent";
+    const mediaType = ["image", "video"].includes(state.mode) ? state.mode : null;
+    if (state.mode !== "chat" && !useRepoAgent && !mediaType) {
       showMode(state.mode);
       return;
     }
-    const useRepoAgent = state.mode === "agent";
     const chat = activeConversation();
     if (!chat) return;
     chat.model = state.model;
@@ -503,8 +556,8 @@ function bindPlayground() {
     const meta = $("#chat-meta");
     button.disabled = true;
     button.textContent = "…";
-    meta.textContent = "Generating locally";
-    const body = useRepoAgent ? { query: question } : {
+    meta.textContent = useRepoAgent ? "Searching local source files" : mediaType ? `Submitting ${mediaType} job to Replicate` : "Generating locally";
+    const body = useRepoAgent ? { query: question } : mediaType ? { prompt: question } : {
       model: state.model,
       prompt,
       temperature: Number($("#temperature")?.value || 0.7),
@@ -516,12 +569,29 @@ function bindPlayground() {
       seed: $("#seed")?.value ? Number($("#seed").value) : null,
     };
     try {
-      const response = await fetch(useRepoAgent ? "/api/agent" : "/api/generate", {
+      const endpoint = useRepoAgent ? "/api/agent" : mediaType ? `/api/media/${mediaType}` : "/api/generate";
+      const response = await fetch(endpoint, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
-      const data = await response.json();
+      let data = await response.json();
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-      if (useRepoAgent) {
+      if (mediaType) {
+        for (let attempt = 0; ["starting", "processing"].includes(data.status) && attempt < 120; attempt += 1) {
+          meta.textContent = `${mediaType === "video" ? "Video" : "Image"} generating… ${attempt * 2}s`;
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          const statusResponse = await fetch(`/api/media/${mediaType}/${encodeURIComponent(data.id)}`);
+          const statusData = await statusResponse.json();
+          if (!statusResponse.ok) throw new Error(statusData.error || `HTTP ${statusResponse.status}`);
+          data = statusData;
+        }
+        if (data.status !== "succeeded") throw new Error(data.error || `Generation ended with status: ${data.status || "unknown"}`);
+        const urls = collectMediaUrls(data.output);
+        if (!urls.length) throw new Error("Provider completed the job but returned no HTTPS media URL.");
+        assistantMessage.content = mediaType === "image" ? "Generated image" : "Generated video";
+        assistantMessage.media = urls;
+        assistantMessage.mediaType = mediaType;
+        meta.textContent = `${mediaType === "video" ? "Video" : "Image"} ready · Replicate`;
+      } else if (useRepoAgent) {
         const matches = data.results || [];
         assistantMessage.content = matches.length
           ? `Read-only repository search for “${question}” · ${matches.length} matches\n\n` +
@@ -566,6 +636,24 @@ function resizeComposer() {
   if (!input) return;
   input.style.height = "auto";
   input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
+}
+
+function collectMediaUrls(value) {
+  const found = [];
+  const visit = (item) => {
+    if (typeof item === "string") {
+      try {
+        const url = new URL(item);
+        if (url.protocol === "https:") found.push(url.href);
+      } catch (_) { /* output may contain non-URL strings */ }
+    } else if (Array.isArray(item)) {
+      item.forEach(visit);
+    } else if (item && typeof item === "object") {
+      Object.values(item).forEach(visit);
+    }
+  };
+  visit(value);
+  return [...new Set(found)];
 }
 
 function escapeHtml(str) {
