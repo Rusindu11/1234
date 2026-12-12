@@ -33,6 +33,25 @@ These are candidates for a later adapter review. The current environment does no
 have a video model runtime, GPU, or configured provider, so the UI reports video
 generation as unavailable rather than pretending to generate.
 
+## Optional GitHub Models chat inference
+
+The app includes a server-side OpenAI-compatible chat adapter for GitHub Models.
+It is opt-in and requires an account token with the needed Models permission and
+a supported model id. GitHub's free quota/access can vary by account and plan;
+verify the current terms before use. It is not anonymous, and no token should be
+placed in frontend code or chat.
+
+```sh
+GITHUB_MODELS_ENABLE=true
+GITHUB_MODELS_TOKEN=...          # secret setting; do not commit or paste into chat
+GITHUB_MODELS_MODEL=publisher/model-id
+```
+
+When configured, choose **GitHub Models AI** in the app. Prompts are sent to
+GitHub's inference endpoint. The local miniGPT remains available without a
+provider; its quality is much lower. This text endpoint does not generate images
+or video.
+
 ## Replicate setup (server-side only)
 
 Set the following in the deployment's secret/environment settings (never in

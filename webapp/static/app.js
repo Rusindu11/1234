@@ -455,6 +455,7 @@ function showMode(mode) {
     promptInput.placeholder = mode === "image" ? "Describe an image to create…"
       : mode === "video" ? "Describe a video to create…"
       : mode === "agent" ? "Search this repository (e.g. where is tokenizer loading?)…"
+      : mode === "github-models" ? "Message GitHub Models AI…"
       : mode === "research" ? "Search public GitHub repositories…"
       : "Message miniGPT…";
   }
@@ -476,6 +477,13 @@ function showMode(mode) {
     if (notice) {
       notice.hidden = false;
       notice.textContent = "Search public GitHub repositories with its unauthenticated free API. This does not search code or the wider web; GitHub rate limits apply.";
+    }
+    return;
+  }
+  if (capability?.available && mode === "github-models") {
+    if (notice) {
+      notice.hidden = false;
+      notice.textContent = "Hosted chat through GitHub Models. Prompts are sent to GitHub; access and any free quota depend on your account and current plan.";
     }
     return;
   }
@@ -556,8 +564,13 @@ function bindPlayground() {
     if (!question) return;
     const useRepoAgent = state.mode === "agent";
     const useGitHubSearch = state.mode === "research";
+    const useGitHubModels = state.mode === "github-models";
     const mediaType = ["image", "video"].includes(state.mode) ? state.mode : null;
-    if (state.mode !== "chat" && !useRepoAgent && !useGitHubSearch && !mediaType) {
+    if (useGitHubModels && !(state.capabilities.modes || []).find((item) => item.id === "github-models")?.available) {
+      showMode("github-models");
+      return;
+    }
+    if (state.mode !== "chat" && !useRepoAgent && !useGitHubSearch && !useGitHubModels && !mediaType) {
       showMode(state.mode);
       return;
     }
@@ -582,8 +595,15 @@ function bindPlayground() {
     const meta = $("#chat-meta");
     button.disabled = true;
     button.textContent = "…";
-    meta.textContent = useRepoAgent ? "Searching local source files" : useGitHubSearch ? "Searching public GitHub repositories" : mediaType ? `Submitting ${mediaType} job to Replicate` : "Generating locally";
-    const body = useRepoAgent || useGitHubSearch ? { query: question } : mediaType ? { prompt: question } : {
+    meta.textContent = useRepoAgent ? "Searching local source files" : useGitHubSearch ? "Searching public GitHub repositories" : useGitHubModels ? "Sending chat to GitHub Models" : mediaType ? `Submitting ${mediaType} job to Replicate` : "Generating locally";
+    const body = useRepoAgent || useGitHubSearch ? { query: question }
+      : useGitHubModels ? {
+          messages: chat.messages.filter((message) => !message.pending).slice(-16)
+            .map((message) => ({ role: message.role, content: message.content })),
+          temperature: Number($("#temperature")?.value || 0.7),
+          max_tokens: Number($("#max_tokens")?.value || 500),
+        }
+      : mediaType ? { prompt: question } : {
       model: state.model,
       prompt,
       temperature: Number($("#temperature")?.value || 0.7),
@@ -595,7 +615,7 @@ function bindPlayground() {
       seed: $("#seed")?.value ? Number($("#seed").value) : null,
     };
     try {
-      const endpoint = useRepoAgent ? "/api/agent" : useGitHubSearch ? "/api/github/search" : mediaType ? `/api/media/${mediaType}` : "/api/generate";
+      const endpoint = useRepoAgent ? "/api/agent" : useGitHubSearch ? "/api/github/search" : useGitHubModels ? "/api/github/models/chat" : mediaType ? `/api/media/${mediaType}` : "/api/generate";
       const response = await fetch(endpoint, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
@@ -617,6 +637,11 @@ function bindPlayground() {
         assistantMessage.media = urls;
         assistantMessage.mediaType = mediaType;
         meta.textContent = `${mediaType === "video" ? "Video" : "Image"} ready · Replicate`;
+      } else if (useGitHubModels) {
+        assistantMessage.content = data.completion || "";
+        const usage = data.usage || {};
+        meta.textContent = `GitHub Models · ${data.model || "configured model"}` +
+          (usage.total_tokens ? ` · ${usage.total_tokens} tokens` : "");
       } else if (useGitHubSearch) {
         const repos = data.results || [];
         assistantMessage.content = repos.length
