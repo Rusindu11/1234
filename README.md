@@ -61,7 +61,7 @@ The site has three pages:
 | `/training` | Dashboard — loss curve, LR schedule, model config, exact commands to retrain |
 | `/integrations` | Capability status and the user-provided image/video/research/agent project references |
 
-The Flask app serves unified v3 by default and can switch among installed text checkpoints. Conversation history is browser-local. Image, video, research, and agent entries are clearly marked unavailable until actual model runtimes, authorized providers, or safe tools are configured; the small local text-completion model does not generate images/video or function as a dependable assistant.
+The Flask app serves unified v3 by default and can switch among installed text checkpoints. Conversation history is browser-local. The chat shell is installable as a PWA; its offline cache is only for the app shell, while generation still needs the server. Image/video generation can use the optional server-side Replicate adapter; Deep web research remains unavailable, and the small local text-completion model is not a dependable assistant.
 
 ---
 

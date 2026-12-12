@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 
 import numpy as np
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, send_from_directory
 
 APP_ROOT = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(APP_ROOT)
@@ -232,6 +232,14 @@ def models_payload(active: str | None = None) -> list[dict]:
 
 
 # --------------------------------------------------------------------- pages
+@app.get("/sw.js")
+def pwa_service_worker():
+    response = send_from_directory(app.static_folder, "sw.js", mimetype="application/javascript")
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 @app.get("/")
 def index():
     active = service.existing_key() or DEFAULT_MODEL
@@ -495,6 +503,8 @@ def api_agent():
                 continue
             score = len(matching) + 2 * len(filename_terms & terms)
             excerpt = " ".join(line.strip().split())
+            excerpt = re.sub(r"(?i)\b(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AIza[A-Za-z0-9_-]{30,})\b", "[redacted]", excerpt)
+            excerpt = re.sub(r"(?i)(api[_-]?key|token|secret|password)(\s*[:=]\s*)(['\"]?)[^\s,'\"]{12,}", r"\1\2[redacted]", excerpt)
             if len(excerpt) > 240:
                 excerpt = excerpt[:237] + "..."
             hits.append({"path": rel, "line": number, "excerpt": excerpt, "score": score})

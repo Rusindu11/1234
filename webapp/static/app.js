@@ -631,6 +631,40 @@ function bindPlayground() {
   });
 }
 
+let deferredInstallPrompt = null;
+
+function bindPwa() {
+  const install = $("#install-app");
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  if (install && isIOS && !isStandalone) install.hidden = false;
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredInstallPrompt = event;
+    if (install) install.hidden = false;
+  });
+  install?.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) {
+      toast("To install, use your browser menu and choose ‘Install app’ or ‘Add to Home Screen’.");
+      return;
+    }
+    deferredInstallPrompt.prompt();
+    await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    install.hidden = true;
+  });
+  window.addEventListener("appinstalled", () => {
+    if (install) install.hidden = true;
+    toast("miniGPT was added to your device.");
+  });
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" })
+      .catch(() => toast("Offline app shell could not be enabled in this browser."));
+  }
+  window.addEventListener("offline", () => toast("You’re offline. The app shell is cached; generation needs a connection."));
+  window.addEventListener("online", () => toast("Connection restored."));
+}
+
 function resizeComposer() {
   const input = $("#prompt");
   if (!input) return;
@@ -814,6 +848,7 @@ document.addEventListener("DOMContentLoaded", () => {
     ? "training"
     : location.pathname === "/integrations" ? "integrations" : "home";
   document.body.dataset.page = page;
+  bindPwa();
   bindModelSwitch();
   applySampling((REGISTRY[state.model] || {}).sampling);
   bindPlayground();

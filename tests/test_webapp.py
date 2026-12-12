@@ -56,9 +56,18 @@ def main() -> None:
     client = webapp.app.test_client()
 
     for path in ("/", "/training", "/integrations", "/api/status", "/api/health", "/api/models",
-                 "/api/capabilities", "/api/sources", "/static/style.css", "/static/app.js"):
+                 "/api/capabilities", "/api/sources", "/static/style.css", "/static/app.js",
+                 "/static/manifest.webmanifest", "/static/icons/app-192.png", "/sw.js"):
         res = client.get(path)
         check(f"GET {path}", res.status_code == 200, f"({res.status_code})")
+
+    manifest = client.get("/static/manifest.webmanifest").get_json()
+    check("PWA manifest declares standalone display and PNG icons",
+          manifest.get("display") == "standalone" and
+          {"192x192", "512x512"} <= {icon.get("sizes") for icon in manifest.get("icons", [])})
+    worker = client.get("/sw.js")
+    check("service worker controls the app root",
+          worker.headers.get("Service-Worker-Allowed") == "/")
 
     status = client.get("/api/status").get_json()
     check("status reports a ready model", status["model"]["ready"] is True)
