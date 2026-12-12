@@ -371,38 +371,6 @@ function renderMessages() {
       });
       if (links.childElementCount) content.append(links);
     }
-    if (Array.isArray(message.media) && message.media.length) {
-      const media = document.createElement("div");
-      media.className = `generated-media ${message.mediaType === "video" ? "generated-video" : "generated-images"}`;
-      message.media.forEach((rawUrl) => {
-        let url;
-        try {
-          url = new URL(rawUrl, location.origin);
-        } catch (_) {
-          return;
-        }
-        if (url.protocol !== "https:") return;
-        const link = document.createElement("a");
-        link.href = url.href;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.textContent = message.mediaType === "video" ? "Open video ↗" : "Open image ↗";
-        if (message.mediaType === "video") {
-          const video = document.createElement("video");
-          video.src = url.href;
-          video.controls = true;
-          video.playsInline = true;
-          media.append(video, link);
-        } else {
-          const image = document.createElement("img");
-          image.src = url.href;
-          image.alt = "Generated image";
-          image.loading = "lazy";
-          media.append(image, link);
-        }
-      });
-      if (media.childElementCount) content.append(media);
-    }
     article.append(avatar, content);
     list.append(article);
   });
@@ -487,13 +455,6 @@ function showMode(mode) {
     }
     return;
   }
-  if (capability?.available && ["image", "video"].includes(mode)) {
-    if (notice) {
-      notice.hidden = false;
-      notice.textContent = `${capability.label} generation is configured through ${capability.provider || "Replicate"}. Enter a prompt below; generation may take a few minutes.`;
-    }
-    return;
-  }
   if (notice) {
     notice.hidden = false;
     notice.innerHTML = `<b>${escapeHtml(capability?.label || mode)} isn’t connected yet.</b> ${escapeHtml(capability?.detail || "No backend is configured.")} <a href="/integrations">See integration notes.</a>`;
@@ -565,12 +526,11 @@ function bindPlayground() {
     const useRepoAgent = state.mode === "agent";
     const useGitHubSearch = state.mode === "research";
     const useGitHubModels = state.mode === "github-models";
-    const mediaType = ["image", "video"].includes(state.mode) ? state.mode : null;
     if (useGitHubModels && !(state.capabilities.modes || []).find((item) => item.id === "github-models")?.available) {
       showMode("github-models");
       return;
     }
-    if (state.mode !== "chat" && !useRepoAgent && !useGitHubSearch && !useGitHubModels && !mediaType) {
+    if (state.mode !== "chat" && !useRepoAgent && !useGitHubSearch && !useGitHubModels) {
       showMode(state.mode);
       return;
     }
@@ -595,7 +555,7 @@ function bindPlayground() {
     const meta = $("#chat-meta");
     button.disabled = true;
     button.textContent = "…";
-    meta.textContent = useRepoAgent ? "Searching local source files" : useGitHubSearch ? "Searching public GitHub repositories" : useGitHubModels ? "Sending chat to GitHub Models" : mediaType ? `Submitting ${mediaType} job to Replicate` : "Generating locally";
+    meta.textContent = useRepoAgent ? "Searching local source files" : useGitHubSearch ? "Searching public GitHub repositories" : useGitHubModels ? "Sending chat to GitHub Models" : "Generating locally";
     const body = useRepoAgent || useGitHubSearch ? { query: question }
       : useGitHubModels ? {
           messages: chat.messages.filter((message) => !message.pending).slice(-16)
@@ -603,7 +563,7 @@ function bindPlayground() {
           temperature: Number($("#temperature")?.value || 0.7),
           max_tokens: Number($("#max_tokens")?.value || 500),
         }
-      : mediaType ? { prompt: question } : {
+      : {
       model: state.model,
       prompt,
       temperature: Number($("#temperature")?.value || 0.7),
@@ -615,29 +575,13 @@ function bindPlayground() {
       seed: $("#seed")?.value ? Number($("#seed").value) : null,
     };
     try {
-      const endpoint = useRepoAgent ? "/api/agent" : useGitHubSearch ? "/api/github/search" : useGitHubModels ? "/api/github/models/chat" : mediaType ? `/api/media/${mediaType}` : "/api/generate";
+      const endpoint = useRepoAgent ? "/api/agent" : useGitHubSearch ? "/api/github/search" : useGitHubModels ? "/api/github/models/chat" : "/api/generate";
       const response = await fetch(endpoint, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       let data = await response.json();
       if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-      if (mediaType) {
-        for (let attempt = 0; ["starting", "processing"].includes(data.status) && attempt < 120; attempt += 1) {
-          meta.textContent = `${mediaType === "video" ? "Video" : "Image"} generating… ${attempt * 2}s`;
-          await new Promise((resolve) => setTimeout(resolve, 2000));
-          const statusResponse = await fetch(`/api/media/${mediaType}/${encodeURIComponent(data.id)}`);
-          const statusData = await statusResponse.json();
-          if (!statusResponse.ok) throw new Error(statusData.error || `HTTP ${statusResponse.status}`);
-          data = statusData;
-        }
-        if (data.status !== "succeeded") throw new Error(data.error || `Generation ended with status: ${data.status || "unknown"}`);
-        const urls = collectMediaUrls(data.output);
-        if (!urls.length) throw new Error("Provider completed the job but returned no HTTPS media URL.");
-        assistantMessage.content = mediaType === "image" ? "Generated image" : "Generated video";
-        assistantMessage.media = urls;
-        assistantMessage.mediaType = mediaType;
-        meta.textContent = `${mediaType === "video" ? "Video" : "Image"} ready · Replicate`;
-      } else if (useGitHubModels) {
+      if (useGitHubModels) {
         assistantMessage.content = data.completion || "";
         const usage = data.usage || {};
         meta.textContent = `GitHub Models · ${data.model || "configured model"}` +
@@ -729,24 +673,6 @@ function resizeComposer() {
   if (!input) return;
   input.style.height = "auto";
   input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
-}
-
-function collectMediaUrls(value) {
-  const found = [];
-  const visit = (item) => {
-    if (typeof item === "string") {
-      try {
-        const url = new URL(item);
-        if (url.protocol === "https:") found.push(url.href);
-      } catch (_) { /* output may contain non-URL strings */ }
-    } else if (Array.isArray(item)) {
-      item.forEach(visit);
-    } else if (item && typeof item === "object") {
-      Object.values(item).forEach(visit);
-    }
-  };
-  visit(value);
-  return [...new Set(found)];
 }
 
 function escapeHtml(str) {

@@ -63,7 +63,7 @@ The site has three pages:
 
 The Research menu supports unauthenticated **public GitHub repository search** (rate-limited; it does not search code or the wider web). An optional **GitHub Models AI** chat mode can use a server-side token and model id; access/free quota depends on GitHub account terms.
 
-The Flask app serves unified v3 by default and can switch among installed text checkpoints. Conversation history is browser-local. The chat shell is installable as a PWA; its offline cache is only for the app shell, while generation still needs the server. Image/video generation can use the optional server-side Replicate adapter; Deep web research remains unavailable, and the small local text-completion model is not a dependable assistant.
+The Flask app serves unified v3 by default and can switch among installed text checkpoints. Conversation history is browser-local. The chat shell is installable as a PWA; its offline cache is only for the app shell, while generation still needs the server. Image/video generation is intentionally disabled in this text-only setup; GitHub’s free API does not provide media inference. Deep web research remains unavailable, and the small local text-completion model is not a dependable assistant.
 
 ---
 

@@ -2,7 +2,7 @@
   "id": "/",
   "name": "miniGPT · Local AI Lab",
   "short_name": "miniGPT",
-  "description": "A local experimental text model with optional hosted media tools.",
+  "description": "A local experimental text model with optional hosted text inference.",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",

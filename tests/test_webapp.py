@@ -112,9 +112,9 @@ def main() -> None:
     check("GitHub public repository search is available without a token",
           next(mode for mode in capabilities["modes"] if mode["id"] == "research")["available"] is True)
     media_modes = [mode for mode in capabilities["modes"] if mode["id"] in {"image", "video"}]
-    check("media modes expose configuration-backed readiness",
-          len(media_modes) == 2 and all((mode.get("provider") == "Replicate") if mode["available"]
-                                        else "REPLICATE_" in mode["detail"] for mode in media_modes))
+    check("image and video generation stay disabled in text-only mode",
+          len(media_modes) == 2 and all(not mode["available"] and "intentionally not connected" in mode["detail"]
+                                        for mode in media_modes))
     agent = client.post("/api/agent", json={"query": "load_tokenizer"})
     agent_payload = agent.get_json()
     check("repo research returns cited local matches",
