@@ -1,7 +1,7 @@
 {
-  "created": "2026-12-11T21:51:39Z",
-  "corpus_bytes": 18831463,
-  "documents": 646,
+  "created": "2026-12-12T07:58:06Z",
+  "corpus_bytes": 88212182,
+  "documents": 1676,
   "domains": {
     "shakespeare": {
       "path": "data/corpus.txt",
@@ -17,6 +17,11 @@
       "path": "data/trading/corpus.txt",
       "documents": 372,
       "bytes": 2864642
+    },
+    "sinhala": {
+      "path": "data/knowledge/corpus.txt",
+      "documents": 1030,
+      "bytes": 69360121
     }
   },
   "notes": [

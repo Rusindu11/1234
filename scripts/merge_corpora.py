@@ -8,6 +8,9 @@ produces one corpus that contains *all* of it:
     data/github/corpus.txt          GitHub source code (14.7 MB, 84 repos)
     data/trading/corpus.txt         trading material   (2.9 MB: your documents,
                                     licensed trading repos, market-data tables)
+    data/knowledge/corpus.txt       Sinhala Wikipedia/news + Tipitaka + Q&A,
+                                    Open-Assistant, Kaggle-style tables,
+                                    AI-database dump  (69 MB)
 
 Documents are shuffled so the model does not spend thousands of steps inside a
 single domain, and every document keeps a ``# source:`` header so a sample can
@@ -33,6 +36,7 @@ DEFAULT_INPUTS = [
     ("shakespeare", os.path.join(ROOT, "data", "corpus.txt")),
     ("github", os.path.join(ROOT, "data", "github", "corpus.txt")),
     ("trading", os.path.join(ROOT, "data", "trading", "corpus.txt")),
+    ("sinhala", os.path.join(ROOT, "data", "knowledge", "corpus.txt")),
 ]
 
 SEPARATOR = "\n\n# ===== domain: {domain} | source: {name} =====\n\n"

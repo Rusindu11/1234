@@ -4,20 +4,27 @@ One GPT-2 style language model written **from scratch in NumPy** — autograd
 engine, transformer, tokeniser, AdamW optimiser and training loop — plus a Flask
 website that serves it and shows the training curves.
 
-**The model is a merge of everything this project trained on.** The two earlier
-single-domain runs (Shakespeare, GitHub code) were folded into one corpus, and
-the trading material was added to it:
+**The model is a merge of everything this project trained on.** Both earlier
+single-domain runs (Shakespeare, GitHub code) were folded into one corpus, then
+trading material, then Sinhala text, assistant dialogue and dataset tables:
 
 | domain | what it is | bytes |
 | --- | --- | --- |
 | Shakespeare | Tiny Shakespeare (public domain) | 1.1 MB |
 | GitHub code | 84 top-starred repositories, 6 languages | 14.8 MB |
-| **Trading** | your documents, licensed trading repos, market-data tables | 2.9 MB |
-| **merged corpus** | `data/combined/corpus.txt` | **18.8 MB** |
+| Trading | your documents, licensed trading repos, market-data tables | 2.9 MB |
+| **Knowledge** | **Sinhala** Wikipedia/news + Tipitaka + Q&A + lyrics, LAION Open-Assistant, 159 Kaggle-style tables, AI-database dump | **66 MB** |
+| **merged corpus** | `data/combined/corpus.txt` | **88 MB** (1,676 documents) |
 
 | model | trained on | params | val loss |
 | --- | --- | --- | --- |
-| **Unified** | the 18.8 MB merged corpus above | 2.76 M | **1.317** (ppl 3.7) |
+| **Unified v2** | the 88 MB merged corpus above | 2.76 M | **2.67** (ppl 14.7) at 800 steps |
+| Unified v1 | 18.8 MB (code + plays + trading only) | 2.76 M | 1.317 (ppl 3.7) |
+
+The v2 validation loss is higher than v1 *because the task is different*: v1 was
+scored on 18.8 MB of English code and plays, v2 is scored on 88 MB including
+Sinhala script, assistant dialogue and CSV tables. The v1 checkpoint is kept for
+comparison; the site serves whichever checkpoint is newest.
 
 The single-domain checkpoints (`checkpoints/gpt_nano.npz`, `gpt_github.npz`) are
 still in the repo for comparison, but the site serves the unified model only.
@@ -169,6 +176,29 @@ data/github/README.md        licence notes + how to rebuild
 
 Every source repository is listed in the manifest and shown on the website's
 home page ("Training data ආවේ කොහෙන්ද"), so the data provenance is auditable.
+
+### Sinhala + knowledge (the fourth domain)
+
+Built by `scripts/fetch_knowledge.py` from the sources the user supplied. Only
+`github.com`, `api.github.com` and `pypi.org` are reachable from this sandbox, so
+each portal is used through the route that works — recorded in
+`data/knowledge/manifest.json`:
+
+| requested | what actually landed in the corpus | licence |
+| --- | --- | --- |
+| `si.wikipedia.org` | 33 MB Sinhala news + Sinhala Wikipedia articles, 26 MB Sinhala Tipitaka, 0.4 MB Q&A pairs, 6.3 MB fact-checked news, 4.6 MB lyrics | scraped public text / public-domain canon |
+| `github.com/LAION-AI/Open-Assistant` | the repo itself: 786 files of code, docs and safety directories + extracted `user:`/`assistant:` dialogue turns | Apache-2.0 |
+| `kaggle.com` | 159 Kaggle-shaped CSV tables (weather, cities, complaints, stocks, …) from the `plotly/datasets` mirror | MIT |
+| `datasetsearch.research.google.com` | the open-dataset catalogue (`awesome-public-datasets`, ODC-BY-1.0) | ODC-BY-1.0 |
+| `aifordatabase.com` | no machine-readable dataset is published there, so the *format* is generated: `ai_datasets.sqlite` (market days, positions, model runs, dataset registry) + its schema and query log as text | own work |
+
+```bash
+python scripts/fetch_knowledge.py                    # ~66 MB, ~3 min
+python scripts/merge_corpora.py                      # 5 domains -> 88 MB corpus
+python scripts/prepare_data.py --input data/combined/corpus.txt --name combined --val-fraction 0.03
+python scripts/train.py --preset mini --n-embd 192 --block-size 192 --batch-size 16 \
+    --max-steps 2200 --data-name combined --out checkpoints/gpt_unified_v2.npz
+```
 
 ### Trading data (the third domain)
 

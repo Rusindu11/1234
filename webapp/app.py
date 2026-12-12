@@ -43,7 +43,7 @@ REGISTRY: dict[str, dict] = {
     # comparison, but the site serves the merged model only.
     "unified": {
         "label": "Unified model",
-        "subtitle": "Shakespeare + 84 GitHub repos + trading data · 18.8 MB",
+        "subtitle": "Shakespeare · GitHub code · trading · Sinhala · datasets · 88 MB",
         "file": _checkpoint("gpt_unified.npz"),
         "tokenizer": os.path.join(REPO_ROOT, "data", "combined_tokenizer.json"),
         "history": _checkpoint("train_history_unified.json"),
@@ -58,6 +58,8 @@ REGISTRY: dict[str, dict] = {
             "timestamp,open,high,low,close,volume\n",
             "ROMEO:\n",
             "signal: BUY  pair: BTC/USDT  confidence: ",
+            "ශ්‍රී ලංකාව යනු",
+            "මහනුවර",
         ],
     },
 }
@@ -356,6 +358,21 @@ def api_sources():
                 data["sources"].append({**src, "domain": "github-code"})
         except (json.JSONDecodeError, OSError) as exc:
             data["github_error"] = str(exc)
+
+    knowledge = os.path.join(REPO_ROOT, "data", "knowledge", "manifest.json")
+    if os.path.exists(knowledge):
+        try:
+            with open(knowledge, encoding="utf-8") as fh:
+                kn = json.load(fh)
+            data["knowledge_notes"] = kn.get("notes") or []
+            data["knowledge_sources"] = [
+                {"name": s.get("name"), "kind": s.get("kind"),
+                 "bytes": s.get("bytes"), "license": s.get("license"),
+                 "repo": s.get("repo"), "detail": s.get("detail")}
+                for s in (kn.get("sources") or [])
+            ]
+        except (json.JSONDecodeError, OSError) as exc:
+            data["knowledge_error"] = str(exc)
 
     trading = os.path.join(REPO_ROOT, "data", "trading", "manifest.json")
     if os.path.exists(trading):

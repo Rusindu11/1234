@@ -53,3 +53,4 @@ google_drive/                  # connector download cache (Drive/Supabase export
 !data/trading/sources/
 google_drive/**
 data/trading/sources/**
+data/knowledge/work/

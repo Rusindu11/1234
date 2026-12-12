@@ -1,0 +1,81 @@
+{
+  "created": "2026-12-12T07:57:57Z",
+  "corpus_bytes": 69360121,
+  "documents": 1030,
+  "sources": [
+    {
+      "name": "Sinhala news + Wikipedia (dev.json)",
+      "repo": "j-ranasinghe/Web-Scraping-Sinhala-News-Articles",
+      "license": "no licence file (scraped public news/Wikipedia text)",
+      "bytes": 2602792,
+      "kind": "sinhala-text",
+      "detail": "1441 articles"
+    },
+    {
+      "name": "Sinhala news + Wikipedia (test.json)",
+      "repo": "j-ranasinghe/Web-Scraping-Sinhala-News-Articles",
+      "license": "no licence file (scraped public news/Wikipedia text)",
+      "bytes": 2598539,
+      "kind": "sinhala-text",
+      "detail": "1432 articles"
+    },
+    {
+      "name": "Sinhala news + Wikipedia (train.json)",
+      "repo": "j-ranasinghe/Web-Scraping-Sinhala-News-Articles",
+      "license": "no licence file (scraped public news/Wikipedia text)",
+      "bytes": 19311683,
+      "kind": "sinhala-text",
+      "detail": "10534 articles"
+    },
+    {
+      "name": "Sinhala Tipitaka (Buddhist canon, translated)",
+      "repo": "KSDeshappriya/Sinhala-DataSet",
+      "license": "no licence file (public-domain religious text)",
+      "bytes": 27275485,
+      "kind": "sinhala-text"
+    },
+    {
+      "name": "Sinhala question-answer pairs",
+      "repo": "iresh-rajitha/Sinhala_dataset",
+      "license": "no licence file (machine-translated Cornell corpus)",
+      "bytes": 379772,
+      "kind": "dialogue",
+      "detail": "2502 Q/A rows"
+    },
+    {
+      "name": "Sinhala fact-check news corpus (3,576 documents)",
+      "repo": "LIRNEasia/MisinformationCorpusSinhala",
+      "license": "no licence file (research corpus)",
+      "bytes": 6584481,
+      "kind": "sinhala-text"
+    },
+    {
+      "name": "LAION Open-Assistant",
+      "repo": "LAION-AI/Open-Assistant",
+      "license": "Apache-2.0",
+      "bytes": 4151743,
+      "kind": "assistant",
+      "detail": "786 files, 427 dialogue turns"
+    },
+    {
+      "name": "Kaggle-style tabular datasets",
+      "repo": "plotly/datasets",
+      "license": "MIT",
+      "bytes": 6389892,
+      "kind": "tables",
+      "detail": "159 CSV tables (weather, cities, complaints, stocks, ...)"
+    },
+    {
+      "name": "AI-for-database SQLite dataset (schema + query log)",
+      "repo": "generated in this repo (data/knowledge/ai_datasets.sqlite)",
+      "license": "own work",
+      "bytes": 5717,
+      "kind": "database",
+      "detail": "4 tables: market days, positions, model runs, dataset registry"
+    }
+  ],
+  "notes": [
+    "Requested portals and how they were used: Kaggle -> GitHub mirrors of the same tables; Dataset Search -> UCI CC0 tables + NLP JSON; Sinhala Wikipedia -> 33 MB news/Wikipedia article corpus + Tipitaka; Open-Assistant -> the Apache-2.0 repository and its dialogue samples; aifordatabase.com publishes no machine-readable dataset, so a SQLite 'database for AI' is generated instead.",
+    "Only github.com, api.github.com and pypi.org are reachable from this sandbox; no data was fetched from kaggle.com or Google."
+  ]
+}

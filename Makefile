@@ -8,7 +8,8 @@ help:
 	@echo "  make setup       create .venv and install requirements"
 	@echo "  make data        download + tokenise the Shakespeare corpus"
 	@echo "  make data-trading  build the trading corpus (documents + repos + tables)"
-	@echo "  make data-combined merge all three domains into one corpus + tokens"
+	@echo "  make data-knowledge Sinhala + Open-Assistant + dataset tables"
+	@echo "  make data-combined merge all five domains into one corpus + tokens"
 	@echo "  make test        gradient checks + training smoke test"
 	@echo "  make train       full training run (~1h on 2 CPU cores)"
 	@echo "  make train-fast  short run for demos (~6 min)"
@@ -30,6 +31,9 @@ test:
 
 data-trading:
 	$(PY) scripts/fetch_trading.py
+
+data-knowledge:
+	$(PY) scripts/fetch_knowledge.py
 
 data-combined:
 	$(PY) scripts/merge_corpora.py

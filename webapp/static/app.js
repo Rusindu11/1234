@@ -82,8 +82,14 @@ function domainChip(domain) {
     "github-code": "GitHub code",
     trading: "Trading data",
     "trading-code": "Trading repos",
+    sinhala: "Sinhala / knowledge",
+    knowledge: "Sinhala + datasets",
   };
-  const cls = domain.startsWith("trading") ? "trading" : domain.replace("-code", "");
+  const cls = domain.startsWith("trading")
+    ? "trading"
+    : domain === "sinhala" || domain === "knowledge"
+      ? "sinhala"
+      : domain.replace("-code", "");
   return `<span class="src-lang domain-${cls}">${escapeHtml(labels[domain] || domain)}</span>`;
 }
 
@@ -111,6 +117,19 @@ async function loadSources(modelKey) {
           <span class="src-meta">
             <span class="src-lang">${dom.documents || 0} documents</span>
             <span>merged corpus</span>
+          </span>
+        </div>`);
+    }
+    for (const doc of (data.knowledge_sources || []).slice(0, 6)) {
+      cards.push(`
+        <div class="src-card">
+          <span class="src-head"><b>${escapeHtml(truncate(doc.name, 30))}</b>
+            <span class="src-stars">${((doc.bytes || 0) / 1048576).toFixed(1)} MB</span></span>
+          <span class="src-owner">${escapeHtml(doc.repo || "same repo / generated")}</span>
+          <span class="src-meta">
+            ${domainChip("sinhala")}
+            <span>${escapeHtml(doc.kind || "")}</span>
+            <span>${escapeHtml(truncate(doc.license || "", 22))}</span>
           </span>
         </div>`);
     }

@@ -414,3 +414,4 @@ table.kv tr:last-child td { border-bottom: none; }
 @media (prefers-reduced-motion: reduce) {
   .aurora, .pulse, .nav-status .dot, .caret { animation: none; }
 }
+.domain-sinhala { color: #f472b6; }
