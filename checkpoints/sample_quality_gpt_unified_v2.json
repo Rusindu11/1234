@@ -1,0 +1,44 @@
+{
+  "checkpoint": "gpt_unified_v2.npz",
+  "step": 4200,
+  "temperature": 0.7,
+  "domains": {
+    "assistant": {
+      "samples": 6,
+      "valid_utf8_pct": 83.3,
+      "clean_pct": 83.3
+    },
+    "database": {
+      "samples": 2,
+      "valid_utf8_pct": 100.0,
+      "clean_pct": 100.0
+    },
+    "github": {
+      "samples": 6,
+      "valid_utf8_pct": 83.3,
+      "clean_pct": 83.3
+    },
+    "shakespeare": {
+      "samples": 6,
+      "valid_utf8_pct": 100.0,
+      "clean_pct": 100.0
+    },
+    "sinhala": {
+      "samples": 6,
+      "valid_utf8_pct": 0.0,
+      "clean_pct": 0.0,
+      "sinhala_chars_pct": 88.8
+    },
+    "tables": {
+      "samples": 6,
+      "valid_utf8_pct": 100.0,
+      "clean_pct": 100.0
+    },
+    "trading": {
+      "samples": 6,
+      "valid_utf8_pct": 100.0,
+      "clean_pct": 100.0,
+      "sinhala_chars_pct": 0.0
+    }
+  }
+}

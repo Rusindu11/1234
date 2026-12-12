@@ -82,12 +82,15 @@ function domainChip(domain) {
     "github-code": "GitHub code",
     trading: "Trading data",
     "trading-code": "Trading repos",
-    sinhala: "Sinhala / knowledge",
-    knowledge: "Sinhala + datasets",
+    sinhala: "Sinhala text",
+    assistant: "Assistant",
+    tables: "Dataset tables",
+    database: "SQLite",
+    knowledge: "Sinhala + knowledge",
   };
   const cls = domain.startsWith("trading")
     ? "trading"
-    : domain === "sinhala" || domain === "knowledge"
+    : ["sinhala", "assistant", "tables", "database", "knowledge"].includes(domain)
       ? "sinhala"
       : domain.replace("-code", "");
   return `<span class="src-lang domain-${cls}">${escapeHtml(labels[domain] || domain)}</span>`;

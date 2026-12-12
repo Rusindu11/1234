@@ -13,18 +13,23 @@ trading material, then Sinhala text, assistant dialogue and dataset tables:
 | Shakespeare | Tiny Shakespeare (public domain) | 1.1 MB |
 | GitHub code | 84 top-starred repositories, 6 languages | 14.8 MB |
 | Trading | your documents, licensed trading repos, market-data tables | 2.9 MB |
-| **Knowledge** | **Sinhala** Wikipedia/news + Tipitaka + Q&A + lyrics, LAION Open-Assistant, 159 Kaggle-style tables, AI-database dump | **66 MB** |
-| **merged corpus** | `data/combined/corpus.txt` | **88 MB** (1,676 documents) |
+| Sinhala text | Sinhala Wikipedia/news, Tipitaka, Q&A pairs, fact-checks | 58.8 MB (87 docs) |
+| Assistant | LAION Open-Assistant repository + dialogue turns | 4.2 MB (785 docs) |
+| Dataset tables | 156 Kaggle-style CSVs + a generated SQLite dump | 6.4 MB (158 docs) |
+| **merged corpus** | `data/combined/corpus.txt` | **88.2 MB** (1,676 documents) |
 
 | model | trained on | params | val loss |
 | --- | --- | --- | --- |
-| **Unified v2** | the 88 MB merged corpus above | 2.76 M | **2.67** (ppl 14.7) at 800 steps |
+| **Unified v3** | 88 MB merged corpus, character-safe BPE-4096 | 3.49 M | **4.233** (ppl 68.9) at 1,600 steps |
+| Unified v2 | same corpus, byte tokens | 2.76 M | 2.338 (ppl 10.4) at 4,200 steps* |
 | Unified v1 | 18.8 MB (code + plays + trading only) | 2.76 M | 1.317 (ppl 3.7) |
 
-The v2 validation loss is higher than v1 *because the task is different*: v1 was
-scored on 18.8 MB of English code and plays, v2 is scored on 88 MB including
-Sinhala script, assistant dialogue and CSV tables. The v1 checkpoint is kept for
-comparison; the site serves whichever checkpoint is newest.
+Losses are not directly comparable across tokenisers: v2 uses byte tokens while
+v3 uses 4096 character-safe BPE tokens. v2's low Sinhala validation loss masked
+a serious generation failure (0 % valid UTF-8 in Sinhala samples). v3's BPE
+decoder guarantees valid UTF-8; the tested Sinhala samples were all valid and
+entirely Sinhala script. The site serves v3; v1 and v2 checkpoints are retained
+for comparison (`checkpoints/gpt_unified.npz` and `gpt_unified_v2.npz`).
 
 The single-domain checkpoints (`checkpoints/gpt_nano.npz`, `gpt_github.npz`) are
 still in the repo for comparison, but the site serves the unified model only.
@@ -55,8 +60,7 @@ The site has two pages:
 | `/` | Playground — prompt the model, tune temperature / top-k / top-p / repetition penalty / n-gram block / seed, and see all three data domains it was trained on |
 | `/training` | Dashboard — loss curve, LR schedule, model config, exact commands to retrain |
 
-The Flask app picks up `checkpoints/gpt_unified.npz` and its history file the
-moment they change, so you can watch a training run progress in the browser.
+The Flask app serves the unified v3 checkpoint and its matching BPE tokenizer.
 
 ---
 
@@ -70,7 +74,7 @@ minigpt/
                  AdamW with decoupled weight decay + cosine LR schedule
   model.py       GPT-2 style decoder: causal multi-head attention,
                  pre-LN blocks, GELU MLP, tied embeddings, sampler
-  tokenizer.py   byte-level (256 vocab, never OOV) + char-level tokenisers
+  tokenizer.py   byte/character tokenisers; bpetok.py adds character-safe BPE
   data.py        memory-mapped token datasets with train/val splits
 scripts/
   prepare_data.py  download + tokenise a corpus
@@ -87,58 +91,38 @@ tests/             numerical gradient checks + end-to-end smoke test
 
 ### The unified model (bundled checkpoint)
 
-Trained once, from scratch, on the merged 18.8 MB corpus — Shakespeare + code +
-trading, shuffled together so no domain dominates a single batch.
+Trained from scratch on the **88 MB merged corpus** — Shakespeare, code, trading,
+Sinhala text, assistant dialogue and dataset tables shuffled together. This is
+the checkpoint the website serves.
 
 | metric | value |
 | --- | --- |
 | Architecture | 6 layers / 6 heads / 192 wide, block 192 (the `mini` preset) |
-| Parameters | 2.76 M (tied embeddings) |
-| Steps | 2,800 × batch 16 × 192 tokens ≈ 8.6 M tokens (~0.5 epoch) |
-| Corpus | 18.8 MB → 17.9 M train / 0.94 M val byte tokens |
-| Wall-clock | 144 min on 2 CPU cores (~3.1 s/step) |
-| Final train loss | **1.23** (last 20-step mean) |
-| Final val loss | **1.317** (perplexity **3.7**) |
-| Checkpoint | `checkpoints/gpt_unified.npz` (10.2 MB) |
-| Training log | `checkpoints/train_history_unified.json` (141 points) |
+| Parameters | 3.49 M (tied embeddings) |
+| Steps | 1,600 × batch 16 × 192 tokens ≈ 4.9 M tokens |
+| Corpus | 88.2 MB / 1,676 docs → 29.05 M train / 793,572 val BPE tokens |
+| Tokeniser | 4,096 tokens: 500 base characters + 3,596 merges; whole-character base ensures valid UTF-8 |
+| Validation | loss **4.2334** (perplexity 68.95); BPE loss is not comparable with byte-token v2 |
+| Wall-clock | 3 h 11 min total on 2 CPU cores |
 
-That val loss is much better than either single-domain run (1.864 Shakespeare,
-1.938 code) because the model is bigger (2.76 M vs 0.84 M / 2.74 M) and sees
-three times the text. What it learned, measured without sampling:
+| Checkpoint | `checkpoints/gpt_unified_v3.npz` |
+| Training log | `checkpoints/train_history_unified_v3.json` |
 
-| prompt | most likely next bytes |
-| --- | --- |
-| `import ` | `c` 3.99, `{` 3.62, `o` 3.46 |
-| `func ` | `(` 5.33 |
-| `class ` | `S` 3.29, `C` 3.24, `A` 3.07 |
-| `timestamp,` | space 7.31, newline 6.50 (table cells) |
-| `BTCUSDT,` | space 5.99, newline 4.87 |
-| `ROMEO:` | `I` 5.16, `A` 5.06, `T` 4.77 (all-caps speaker names) |
-| `To be, or not` | space 7.80, `h` 5.00 (…"to be") |
-
-A real sample from the running site (seed 11, temperature 0.5, 120 tokens):
+A single averaged loss hides which domain is weak, so `scripts/eval_domains.py`
+scores every domain separately on the held-out split:
 
 ```
-def softmax(x):
-   */
- struct { shown } = {
- require.record_solve();
- const self == 'server_search_stock_spec_ships => {'..shape_schedu
+python scripts/eval_domains.py --checkpoint checkpoints/gpt_unified_v3.npz --blocks 12
+  github        12 windows   2304 tokens loss  4.000  ppl  54.57
+  sinhala       12 windows   2304 tokens loss  4.129  ppl  62.13 *
+  trading       12 windows   2304 tokens loss  4.173  ppl  64.88
 ```
 
-```
-ROMEO:
-
-I better is contains of the delete to display a well time and as are reads.
-
-BUTISCALIAuthorizen, in true guard teltale
-```
-
-Both are shaped correctly (brackets balance, `@Override public class` appears
-after `BTCUSDT,1h,`), and both are still invented — 2.76 M parameters cannot
-memorise 18.8 MB, and there is no conditioning or retrieval.
-
-The two earlier domain-specific runs, kept for comparison:
+`*` means that domain is too rare in the 3 % validation tail, so part of its
+windows are borrowed from the training stream and the number is optimistic.
+The v3 sampling-quality probe (`scripts/sample_quality.py --samples 6`) measured
+100 % valid UTF-8 for every domain; the Sinhala samples were 100 % Sinhala
+characters. This tests well-formed output, not semantic fluency.
 
 ### Model 1 — GitHub code (previous run)
 

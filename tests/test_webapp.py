@@ -39,8 +39,17 @@ def main() -> None:
 
     import app as webapp  # noqa: E402
 
+    # The production registry serves the BPE v3 model/tokenizer pair.
+    check("unified registry targets v3 checkpoint",
+          os.path.basename(webapp.REGISTRY["unified"]["file"]) == "gpt_unified_v3.npz")
+    check("unified registry targets BPE tokenizer",
+          os.path.basename(webapp.REGISTRY["unified"]["tokenizer"]) == "combined_bpe_tokenizer.json")
+
     # point the (single) "unified" slot at the freshly written test checkpoint
+    original_file = webapp.REGISTRY["unified"]["file"]
+    original_tokenizer = webapp.REGISTRY["unified"]["tokenizer"]
     webapp.REGISTRY["unified"]["file"] = tmp_model
+    webapp.REGISTRY["unified"]["tokenizer"] = os.path.join(ROOT, "data", "combined_tokenizer.json")
     webapp.REGISTRY["unified"]["history"] = os.path.join(ROOT, "checkpoints", "train_history.json")
     webapp.service.load("unified")
 
@@ -95,6 +104,18 @@ def main() -> None:
     check("sources include trading data",
           any(d.get("domain") == "trading" for d in sources.get("domains", [])),
           f"({[d.get('domain') for d in sources.get('domains', [])]})")
+    check("sources include the knowledge domain",
+          any(d.get("domain") == "sinhala" for d in sources.get("domains", [])),
+          f"({[d.get('domain') for d in sources.get('domains', [])]})")
+    check("sources expose the Sinhala / assistant / table feeds",
+          {"sinhala-text", "assistant", "tables"} <= {s.get("kind") for s in sources.get("knowledge_sources", [])},
+          f"({sorted({s.get('kind') for s in sources.get('knowledge_sources', [])})})")
+    check("sources report the real per-domain split",
+          (sources.get("domains_split") or {}).get("sinhala", {}).get("documents", 0) < 200,
+          f"({(sources.get('domains_split') or {}).get('sinhala')})")
+    check("assistant code is not tagged as Sinhala",
+          (sources.get("domains_split") or {}).get("assistant", {}).get("documents", 0) > 500,
+          f"({(sources.get('domains_split') or {}).get('assistant')})")
     check("sources include the trading documents",
           any("binance" in (d.get("name") or "").lower() or "cse" in (d.get("name") or "").lower()
               for d in sources.get("trading_documents", [])))
@@ -113,6 +134,8 @@ def main() -> None:
     check("checkpoint metadata survives", meta.get("step") == 42, f"({meta.get('step')})")
     check("checkpoint config survives", model.cfg.n_embd == 32)
 
+    webapp.REGISTRY["unified"]["file"] = original_file
+    webapp.REGISTRY["unified"]["tokenizer"] = original_tokenizer
     os.remove(tmp_model)
     print()
     if FAILS:

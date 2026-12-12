@@ -9,6 +9,7 @@ the whole stack can be read end to end.
 from .model import GPT, GPTConfig
 from .nn import AdamW, Embedding, LayerNorm, Linear, Module, lr_schedule
 from .tensor import Tensor, cross_entropy, no_grad, softmax
+from .bpetok import BPETokenizer
 from .tokenizer import ByteTokenizer, CharTokenizer, load_tokenizer
 
 __version__ = "1.0.0"
@@ -26,6 +27,7 @@ __all__ = [
     "cross_entropy",
     "softmax",
     "no_grad",
+    "BPETokenizer",
     "ByteTokenizer",
     "CharTokenizer",
     "load_tokenizer",

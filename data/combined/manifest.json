@@ -1,27 +1,72 @@
 {
-  "created": "2026-12-12T07:58:06Z",
-  "corpus_bytes": 88212182,
+  "created": "2026-12-12T10:33:21Z",
+  "corpus_bytes": 88213598,
   "documents": 1676,
   "domains": {
     "shakespeare": {
       "path": "data/corpus.txt",
       "documents": 28,
-      "bytes": 1115394
+      "bytes": 1115394,
+      "by_domain": {
+        "shakespeare": 28
+      }
     },
     "github": {
       "path": "data/github/corpus.txt",
       "documents": 246,
-      "bytes": 14827982
+      "bytes": 14827982,
+      "by_domain": {
+        "github": 246
+      }
     },
     "trading": {
       "path": "data/trading/corpus.txt",
       "documents": 372,
-      "bytes": 2864642
+      "bytes": 2864642,
+      "by_domain": {
+        "trading": 372
+      }
     },
     "sinhala": {
       "path": "data/knowledge/corpus.txt",
       "documents": 1030,
-      "bytes": 69360121
+      "bytes": 69360121,
+      "by_domain": {
+        "tables": 156,
+        "assistant": 785,
+        "sinhala": 87,
+        "database": 2
+      }
+    }
+  },
+  "domains_split": {
+    "shakespeare": {
+      "documents": 28,
+      "bytes": 1117382
+    },
+    "github": {
+      "documents": 246,
+      "bytes": 14842004
+    },
+    "trading": {
+      "documents": 372,
+      "bytes": 2872077
+    },
+    "tables": {
+      "documents": 156,
+      "bytes": 6372927
+    },
+    "assistant": {
+      "documents": 785,
+      "bytes": 4244738
+    },
+    "sinhala": {
+      "documents": 87,
+      "bytes": 58758594
+    },
+    "database": {
+      "documents": 2,
+      "bytes": 5876
     }
   },
   "notes": [

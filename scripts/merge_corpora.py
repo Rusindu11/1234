@@ -41,6 +41,19 @@ DEFAULT_INPUTS = [
 
 SEPARATOR = "\n\n# ===== domain: {domain} | source: {name} =====\n\n"
 
+# The knowledge corpus mixes five kinds of text under one file. Tagging all of it
+# as one domain made the model believe ``import aiohttp`` is Sinhala, so each
+# document is re-labelled by the prefix of its source name.
+DOC_DOMAIN_PREFIXES = {
+    "open-assistant": "assistant",
+    "kaggle_tables": "tables",
+    "database": "database",
+    "sinhala_qa": "sinhala",
+    "sinhala_news": "sinhala",
+    "siwiki_news": "sinhala",
+    "tipitaka": "sinhala",
+}
+
 
 def split_documents(text: str, domain: str) -> list[tuple[str, str]]:
     """Split a corpus into (name, body) pairs.
@@ -82,6 +95,14 @@ def split_documents(text: str, domain: str) -> list[tuple[str, str]]:
     return docs
 
 
+def document_domain(domain: str, name: str) -> str:
+    """Return the domain a single document belongs to."""
+    if domain != "sinhala":
+        return domain
+    prefix = name.split("/", 1)[0]
+    return DOC_DOMAIN_PREFIXES.get(prefix, domain)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -106,14 +127,24 @@ def main() -> None:
             continue
         text = open(path, encoding="utf-8", errors="replace").read()
         docs = split_documents(text, domain)
-        blocks.extend(SEPARATOR.format(domain=domain, name=name) + body for name, body in docs)
+        counts: dict[str, int] = {}
+        sizes: dict[str, int] = {}
+        for name, body in docs:
+            doc_domain = document_domain(domain, name)
+            counts[doc_domain] = counts.get(doc_domain, 0) + 1
+            sizes[doc_domain] = sizes.get(doc_domain, 0) + len(body.encode("utf-8"))
+            blocks.append(SEPARATOR.format(domain=doc_domain, name=name) + body)
         report[domain] = {
             "path": os.path.relpath(path, ROOT),
             "documents": len(docs),
             "bytes": len(text.encode("utf-8")),
+            "by_domain": counts,
         }
-        print(f"{domain:<12} {len(text.encode('utf-8')):>12,} bytes  {len(docs):>5} documents")
+        for doc_domain, n in sorted(counts.items()):
+            print(f"  {doc_domain:<12} {sizes[doc_domain]:>12,} bytes  {n:>5} documents")
 
+    # One global shuffle with a fixed seed: reproducible, and it mixes the five
+    # domains well enough that the validation tail contains all of them.
     random.Random(args.seed).shuffle(blocks)
     corpus = "".join(blocks)
 
@@ -122,11 +153,22 @@ def main() -> None:
     with open(corpus_path, "w", encoding="utf-8") as fh:
         fh.write(corpus)
 
+    split_totals: dict[str, dict] = {}
+    for domain, info in report.items():
+        for doc_domain, n in info.get("by_domain", {domain: info["documents"]}).items():
+            entry = split_totals.setdefault(doc_domain, {"documents": 0, "bytes": 0})
+            entry["documents"] += n
+    for block in blocks:
+        doc_domain = block.split("domain: ", 1)[-1].split(" |", 1)[0]
+        if doc_domain in split_totals:
+            split_totals[doc_domain]["bytes"] += len(block.encode("utf-8"))
+
     manifest = {
         "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "corpus_bytes": len(corpus.encode("utf-8")),
         "documents": len(blocks),
         "domains": report,
+        "domains_split": split_totals,
         "notes": [
             "One corpus for one model: Shakespeare prose + GitHub code + trading "
             "documents, licensed trading repositories and market-data tables.",

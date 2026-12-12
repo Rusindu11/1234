@@ -1,0 +1,70 @@
+{
+  "checkpoint": "gpt_unified_v3.npz",
+  "step": 1600,
+  "val_loss": 4.23342606888603,
+  "blocks_per_domain": 12,
+  "block_size": 192,
+  "domains": {
+    "assistant": {
+      "windows": 12,
+      "val_windows": 12,
+      "tokens": 2304,
+      "loss": 4.4127,
+      "perplexity": 82.49,
+      "scored_on": "val"
+    },
+    "database": {
+      "windows": 2,
+      "val_windows": 0,
+      "tokens": 384,
+      "loss": 4.8613,
+      "perplexity": 129.19,
+      "scored_on": "val+train"
+    },
+    "github": {
+      "windows": 12,
+      "val_windows": 12,
+      "tokens": 2304,
+      "loss": 3.9995,
+      "perplexity": 54.57,
+      "scored_on": "val"
+    },
+    "shakespeare": {
+      "windows": 12,
+      "val_windows": 1,
+      "tokens": 2304,
+      "loss": 4.2121,
+      "perplexity": 67.5,
+      "scored_on": "val+train"
+    },
+    "sinhala": {
+      "windows": 12,
+      "val_windows": 2,
+      "tokens": 2304,
+      "loss": 4.1292,
+      "perplexity": 62.13,
+      "scored_on": "val+train"
+    },
+    "tables": {
+      "windows": 6,
+      "val_windows": 6,
+      "tokens": 1152,
+      "loss": 4.906,
+      "perplexity": 135.1,
+      "scored_on": "val"
+    },
+    "trading": {
+      "windows": 12,
+      "val_windows": 12,
+      "tokens": 2304,
+      "loss": 4.1725,
+      "perplexity": 64.88,
+      "scored_on": "val"
+    }
+  },
+  "scored_on_train": [
+    "database",
+    "shakespeare",
+    "sinhala"
+  ]
+}

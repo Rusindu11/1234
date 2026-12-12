@@ -38,17 +38,16 @@ def _checkpoint(filename: str) -> str:
 # draws; ``prompts`` are one-click examples for the playground.
 # ---------------------------------------------------------------------------
 REGISTRY: dict[str, dict] = {
-    # One model, one corpus: Shakespeare prose + GitHub code + trading data.
-    # The two earlier single-domain checkpoints are still in checkpoints/ for
-    # comparison, but the site serves the merged model only.
+    # One merged corpus, now served with the character-safe BPE tokenizer.
+    # Earlier byte-token checkpoints remain available for comparison.
     "unified": {
         "label": "Unified model",
-        "subtitle": "Shakespeare · GitHub code · trading · Sinhala · datasets · 88 MB",
-        "file": _checkpoint("gpt_unified.npz"),
-        "tokenizer": os.path.join(REPO_ROOT, "data", "combined_tokenizer.json"),
-        "history": _checkpoint("train_history_unified.json"),
+        "subtitle": "Shakespeare · GitHub code · trading · Sinhala · datasets · BPE-4096",
+        "file": _checkpoint("gpt_unified_v3.npz"),
+        "tokenizer": os.path.join(REPO_ROOT, "data", "combined_bpe_tokenizer.json"),
+        "history": _checkpoint("train_history_unified_v3.json"),
         "accent": "#22d3ee",
-        "sampling": {"temperature": 0.6, "top_k": 30, "top_p": 0.92,
+        "sampling": {"temperature": 0.7, "top_k": 40, "top_p": 0.92,
                      "max_tokens": 220, "repetition_penalty": 1.12,
                      "no_repeat_ngram": 3},
         "prompts": [
@@ -343,6 +342,7 @@ def api_sources():
             data["domains"] = [
                 {"domain": name, **info} for name, info in (m.get("domains") or {}).items()
             ]
+            data["domains_split"] = m.get("domains_split") or {}
         except (json.JSONDecodeError, OSError):
             pass
 

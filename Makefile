@@ -24,6 +24,7 @@ data:
 	$(PY) scripts/prepare_data.py
 
 test:
+	$(PY) tests/test_bpetok.py
 	$(PY) tests/test_minigpt.py
 	$(PY) tests/test_attention_ref.py
 	$(PY) tests/test_resume.py

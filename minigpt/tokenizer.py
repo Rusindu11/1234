@@ -89,6 +89,10 @@ def load_tokenizer(path: str):
         meta = json.load(fh)
     if meta["type"] == "byte":
         return ByteTokenizer()
+    if meta["type"] == "bpe":
+        from .bpetok import BPETokenizer
+
+        return BPETokenizer.load(path)
     return CharTokenizer(meta["chars"])
 
 
