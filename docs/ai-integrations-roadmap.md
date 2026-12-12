@@ -1,0 +1,55 @@
+# AI integration roadmap and source register
+
+This is the source register for the multimodal/chat upgrade request. These links
+are **references, not installed backends**. Repository code has not been cloned,
+executed, or mixed into training data. Topic pages are discovery indexes, not
+finite datasets. Before adding a repository to a training corpus or runtime,
+review its license, dependencies, data provenance, secret handling, and tool
+permissions.
+
+## Text, context, and training-data research
+
+- [Google Research datasets](https://github.com/google-research-datasets) — dataset discovery; each dataset needs its own license/provenance review.
+- [Claude system-prompt collection](https://github.com/KalarisLabs/claude-systems-prompts) — not adopted as training data. Prompt dumps can contain provider-specific instructions and are not a substitute for licensed, instruction-tuning conversations.
+- [AI topic](https://github.com/topics/ai) and [artificial-intelligence topic](https://github.com/topics/artificial-intelligence) — broad discovery pages, not a bounded set of sources.
+- [Context Mode](https://github.com/mksglu/context-mode) — reference for context management; not installed.
+
+## Image generation
+
+- [Image-generation AI topic](https://github.com/topics/image-generation-ai), [Nano Banana topic](https://github.com/topics/nano-banana-ai), and [Sora/video topic](https://github.com/topics/sora-video-ai) — discovery indexes.
+- [Nano-Banana-3-API](https://github.com/Anil-matcha/Nano-Banana-3-API) and [Free Nano Banana Pro API](https://github.com/SnapGenAI/Free-Nano-Banana-Pro-API-Ultimate-AI-Image-Generator) — user-provided API examples; not adopted or called. Use only an authorized provider endpoint, keep keys server-side, and verify terms before integration.
+
+## Video generation
+
+- [StoryGen Atelier](https://github.com/0xsline/StoryGen-Atelier)
+- [Agnes video generator (lcy362)](https://github.com/lcy362/agnes-video-generator)
+- [Agnes video generator (j-reach)](https://github.com/j-reach/agnes-video-generator)
+- [AI Faceless Video Generator](https://github.com/SamurAIGPT/AI-Faceless-Video-Generator)
+- [Hypit](https://github.com/hypit-ai/hypit)
+- [Hyperframes](https://github.com/heygen-com/hyperframes)
+
+These are candidates for a later adapter review. The current environment does not
+have a video model runtime, GPU, or configured provider, so the UI reports video
+generation as unavailable rather than pretending to generate.
+
+## Research and agents
+
+- [Deer-Flow](https://github.com/bytedance/deer-flow)
+- [Alibaba DeepResearch](https://github.com/Alibaba-NLP/DeepResearch)
+- [BettaFish](https://github.com/666ghj/BettaFish)
+- [Scientific Agent Skills](https://github.com/K-Dense-AI/scientific-agent-skills)
+- [Locally Uncensored](https://github.com/PurpleDoubleD/locally-uncensored)
+- [ChatHub](https://github.com/chathub-dev/chathub)
+
+The current app has no grounded web-search connector or sandboxed tool executor.
+Agent and research modes remain unavailable until those are implemented with
+explicit permissions, citations, and safe isolation.
+
+## Current local model inventory
+
+The chat selector exposes only checkpoints that exist in the local `checkpoints/`
+directory. The active v3 checkpoint is a 3.49M-parameter character-safe BPE
+text-completion model; it is not an image, video, or robust instruction-following
+model. Checkpoint files and token binaries are local generated artifacts and are
+not committed to Git. The UI's Image, Video, Deep research, and Agent entries are
+visible as planned modes but are honestly marked unavailable.

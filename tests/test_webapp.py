@@ -55,8 +55,8 @@ def main() -> None:
 
     client = webapp.app.test_client()
 
-    for path in ("/", "/training", "/api/status", "/api/health", "/api/models",
-                 "/api/sources", "/static/style.css", "/static/app.js"):
+    for path in ("/", "/training", "/integrations", "/api/status", "/api/health", "/api/models",
+                 "/api/capabilities", "/api/sources", "/static/style.css", "/static/app.js"):
         res = client.get(path)
         check(f"GET {path}", res.status_code == 200, f"({res.status_code})")
 
@@ -95,8 +95,13 @@ def main() -> None:
           f"({clamped.status_code})")
 
     models = client.get("/api/models").get_json()["models"]
-    check("registry serves exactly one model",
-          {m["key"] for m in models} == {"unified"}, f"({[m['key'] for m in models]})")
+    check("registry exposes model choices",
+          {m["key"] for m in models} == set(webapp.REGISTRY), f"({[m['key'] for m in models]})")
+    capabilities = client.get("/api/capabilities").get_json()
+    check("capabilities distinguish connected and unavailable modes",
+          {mode["id"] for mode in capabilities["modes"]} >= {"chat", "image", "video", "research", "agent"})
+    check("image/video modes are not falsely advertised as ready",
+          all(not mode["available"] for mode in capabilities["modes"] if mode["id"] in {"image", "video"}))
 
     # the merged model must see every domain of the corpus
     sources = client.get("/api/sources").get_json()

@@ -53,14 +53,15 @@ make train      # ~1 hour on 2 CPU cores (or: make train-fast)
 make serve      # http://localhost:5000
 ```
 
-The site has two pages:
+The site has three pages:
 
 | Page | What it does |
 | --- | --- |
-| `/` | Playground — prompt the model, tune temperature / top-k / top-p / repetition penalty / n-gram block / seed, and see all three data domains it was trained on |
+| `/` | ChatGPT-inspired chat shell, local conversation history, prompt starters, controls, and a selector for installed text checkpoints |
 | `/training` | Dashboard — loss curve, LR schedule, model config, exact commands to retrain |
+| `/integrations` | Capability status and the user-provided image/video/research/agent project references |
 
-The Flask app serves the unified v3 checkpoint and its matching BPE tokenizer.
+The Flask app serves unified v3 by default and can switch among installed text checkpoints. Conversation history is browser-local. Image, video, research, and agent entries are clearly marked unavailable until actual model runtimes, authorized providers, or safe tools are configured; the small local text-completion model does not generate images/video or function as a dependable assistant.
 
 ---
 

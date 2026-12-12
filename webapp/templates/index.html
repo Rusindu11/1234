@@ -2,168 +2,102 @@
 {% block title %}Chat{% endblock %}
 
 {% block content %}
-<section class="hero">
-  <p class="eyebrow">Autograd සිට sampling දක්වා · පේළි 2,300ක් පමණ</p>
-  <h1>මුල සිටම හදපු <span class="grad">එකම AI model</span> එකක් එක්ක කතා කරන්න</h1>
-  <p class="lede">
-    මේක ChatGPT වගේ නෑ — මේක <strong>මේ repo එකේම</strong> ලියපු GPT-2 ටයිප්
-    transformer එකක්. Tokenizer, attention, backpropagation, AdamW optimizer
-    ඔක්කොම <span class="mono">numpy</span> වලින් පේළියෙන් පේළිය ලියලා තියෙනවා.
-  </p>
-  <p class="lede subtle">
-    ⚠️ ඇත්තටම කියනවා නම්: මේක <strong>3.49M parameter</strong> පොඩි model එකක් (character-safe BPE tokenizer).
-    Shakespeare model එකයි GitHub code model එකයි දැන්
-    <strong>එකම model එකකට</strong> එකතු කරලා, ඒකට ඔයාගේ
-    <strong>trading data</strong> එකයි <strong>Sinhala + knowledge domain</strong>
-    එකයි දාලා තියෙනවා — මුළු corpus එක <strong>88 MB</strong>, documents 1,676
-    (Shakespeare, GitHub repos 84, trading documents, Sinhala Wikipedia/news +
-    Tipitaka, LAION Open-Assistant, dataset tables).
-    ඒ නිසා මේක "ප්‍රශ්නවලට උත්තර දෙන" chatbot එකක් නෙවෙයි — එයා දන්නේ
-    ඔයා දෙන පටන් ගැනීමෙන් <em>ඒ වගේම</em> text එකක් ලියන එක විතරයි.
-    උදා: <span class="mono">def softmax(x):</span> හෝ
-    <span class="mono">timestamp,open,high,low,close,volume</span> කියලා දීලා බලන්න —
-    trading market tables synthetic (format එක ඉගෙන ගන්න), ඒත් ඔයාගේ documents
-    verbatim.
-  </p>
-  <div class="hero-stats" id="hero-stats">
-    <div class="stat"><span class="stat-value" data-stat="params">—</span><span class="stat-label">parameters</span></div>
-    <div class="stat"><span class="stat-value" data-stat="layers">—</span><span class="stat-label">layers / heads</span></div>
-    <div class="stat"><span class="stat-value" data-stat="context">—</span><span class="stat-label">context tokens</span></div>
-    <div class="stat"><span class="stat-value" data-stat="val_loss">—</span><span class="stat-label">val loss</span></div>
-  </div>
-</section>
-
-<div class="model-switch" id="model-switch">
-  {% for m in models %}
-  <button class="model-chip {{ 'active' if m.key == active }} {{ 'unavailable' if not m.available }}"
-          data-model="{{ m.key }}"
-          style="--chip-accent: {{ registry[m.key].accent }}"
-          {% if not m.available %}title="තවම train වෙනවා"{% endif %}>
-    <span class="chip-dot"></span>
-    <span class="chip-body">
-      <b>{{ registry[m.key].label }}</b>
-      <small>{{ registry[m.key].subtitle }}</small>
-    </span>
-    <span class="chip-state">{% if m.available %}ready{% else %}training…{% endif %}</span>
-  </button>
-  {% endfor %}
-</div>
-
-<div class="notice" id="not-ready" hidden>
-  <b>මේ model එක තවම train වෙනවා.</b>
-  Checkpoint එක ලැබුණු ගමන් chat box එක auto-enable වෙයි —
-  <a href="/training?model={{ active }}">training page</a> එකේ loss curve එක බලාගෙන ඉන්න.
-</div>
-
-<section class="chat-card">
-  <div class="chat-header">
-    <div class="chat-title">
-      <span class="pulse"></span>
-      <span>Playground</span>
-      <span class="tag" id="model-tag">checkpoint: —</span>
+<div class="chat-app" id="chat-app">
+  <aside class="chat-sidebar" id="chat-sidebar" aria-label="Chat navigation">
+    <div class="sidebar-brand">
+      <a class="brand" href="/" aria-label="miniGPT home">
+        <span class="brand-mark">mG</span><span class="brand-text">miniGPT<small>local AI lab</small></span>
+      </a>
+      <button class="icon-button sidebar-close" id="sidebar-close" aria-label="Close menu">×</button>
     </div>
-    <button class="ghost" id="sample-prompt">උදාහරණයක් දාන්න</button>
-  </div>
+    <button class="new-chat-button" id="new-chat"><span>＋</span> New chat</button>
 
-  <textarea id="prompt" rows="5" spellcheck="false"
-    placeholder="මෙහෙ prompt එක දාන්න…"></textarea>
+    <div class="sidebar-section-label">WORKSPACE</div>
+    <nav class="mode-nav" aria-label="AI tools">
+      <button class="mode-item active" data-mode="chat"><span class="mode-icon">◉</span><span>Chat</span></button>
+      <button class="mode-item" data-mode="image"><span class="mode-icon">▧</span><span>Image studio</span><small>soon</small></button>
+      <button class="mode-item" data-mode="video"><span class="mode-icon">▷</span><span>Video studio</span><small>soon</small></button>
+      <button class="mode-item" data-mode="research"><span class="mode-icon">⌕</span><span>Deep research</span><small>soon</small></button>
+      <button class="mode-item" data-mode="agent"><span class="mode-icon">✳</span><span>Agent</span><small>soon</small></button>
+    </nav>
 
-  <div class="controls">
-    <label class="control">
-      <span>Temperature <b id="v-temperature">0.80</b></span>
-      <input type="range" id="temperature" min="0.1" max="1.8" step="0.05" value="0.8">
-    </label>
-    <label class="control">
-      <span>Top-k <b id="v-top_k">40</b></span>
-      <input type="range" id="top_k" min="0" max="200" step="5" value="40">
-    </label>
-    <label class="control">
-      <span>Top-p <b id="v-top_p">0.95</b></span>
-      <input type="range" id="top_p" min="0.1" max="1" step="0.01" value="0.95">
-    </label>
-    <label class="control">
-      <span>Tokens <b id="v-max_tokens">220</b></span>
-      <input type="range" id="max_tokens" min="20" max="600" step="20" value="220">
-    </label>
-    <label class="control">
-      <span>Repetition penalty <b id="v-repetition_penalty">1.05</b></span>
-      <input type="range" id="repetition_penalty" min="1" max="1.6" step="0.01" value="1.05">
-    </label>
-    <label class="control">
-      <span>No-repeat n-gram <b id="v-no_repeat_ngram">4</b></span>
-      <input type="range" id="no_repeat_ngram" min="0" max="6" step="1" value="4">
-    </label>
-    <label class="control seed">
-      <span>Seed</span>
-      <input type="number" id="seed" placeholder="random" min="0" step="1">
-    </label>
-  </div>
+    <div class="sidebar-section-label history-label">RECENT CHATS</div>
+    <div class="conversation-list" id="conversation-list" aria-live="polite"></div>
+    <div class="sidebar-bottom">
+      <a class="sidebar-link" href="/training"><span>⌁</span> Model & training details</a>
+      <a class="sidebar-link" href="/integrations"><span>⊕</span> Image, video & agents</a>
+      <div class="sidebar-profile"><span class="profile-avatar">R</span><span><b>Local workspace</b><small>Your chats stay in this browser</small></span></div>
+    </div>
+  </aside>
+  <button class="mobile-scrim" id="mobile-scrim" aria-label="Close navigation"></button>
 
-  <div class="chat-actions">
-    <button class="primary" id="generate">Generate <span class="kbd">↵</span></button>
-    <button class="ghost" id="clear">Clear</button>
-    <span class="chat-meta" id="chat-meta"></span>
-  </div>
+  <section class="chat-workspace">
+    <header class="workspace-bar">
+      <button class="icon-button menu-toggle" id="menu-toggle" aria-label="Open menu">☰</button>
+      <div class="model-picker-wrap">
+        <label class="sr-only" for="model-select">Choose a local model</label>
+        <select id="model-select" class="model-select">
+          {% for m in models %}
+          <option value="{{ m.key }}" {% if m.key == active %}selected{% endif %} {% if not m.available %}disabled{% endif %}>
+            {{ m.label }}{% if not m.available %} · unavailable{% endif %}
+          </option>
+          {% endfor %}
+        </select>
+        <span class="model-picker-chevron">⌄</span>
+      </div>
+      <span class="model-context" id="model-context">Experimental local text model</span>
+      <a href="/training" class="topbar-link">Training ↗</a>
+    </header>
 
-  <div class="bubble-wrap">
-    <pre class="output" id="output"><span class="muted">output මෙහෙ පෙන්නයි…</span></pre>
-    <span class="caret" id="caret" hidden></span>
-  </div>
-</section>
+    <div class="mode-notice" id="mode-notice" role="status" hidden></div>
+    <div class="readiness-banner" id="readiness-banner" hidden>
+      <span class="readiness-dot"></span><span id="readiness-text">Connecting to local model…</span>
+      <span id="model-tag" class="model-tag"></span>
+    </div>
 
-<section class="grid-2">
-  <article class="panel">
-    <h2>මොනවද මේක ඇතුලේ තියෙන්නේ</h2>
-    <ol class="pipeline">
-      <li><b>Byte tokenizer</b><span>UTF-8 byte 256ක් vocabulary එක. OOV කියන දේ නැහැ — Sinhala, emoji, code ඔක්කොම encode වෙනවා.</span></li>
-      <li><b>Embedding + positional</b><span>Token එකට අදාළ vector එකක් + තැන අනුව positional vector එකක්.</span></li>
-      <li><b>Causal self-attention</b><span>හිස් 4කින්, mask එකක් එක්ක — අනාගත token දකින්න බැහැ.</span></li>
-      <li><b>MLP (GELU)</b><span>පේළියක් ඇතුලේ තොරතුරු එකතු කරන feed-forward layer එක.</span></li>
-      <li><b>Cross-entropy + AdamW</b><span>ඊළඟ byte එක නිවැරදිව අනුමාන කරන්න model එක ඉගෙන ගන්නවා.</span></li>
-    </ol>
-  </article>
+    <main class="chat-main" id="chat-main">
+      <section class="welcome-screen" id="welcome-screen">
+        <div class="welcome-mark">✳</div>
+        <p class="welcome-kicker">MINIGPT · EXPERIMENTAL</p>
+        <h1>What would you like to explore?</h1>
+        <p class="welcome-copy">Try a prompt in English or Sinhala. This small local model predicts text continuations; it is not yet a reliable instruction-following assistant.</p>
+        <div class="suggestion-grid">
+          <button class="suggestion-card" data-prompt="සිංහලෙන් කෙටි කතාවක් ලියන්න."><span>✎</span><b>Write in Sinhala</b><small>Test the character-safe tokenizer</small></button>
+          <button class="suggestion-card" data-prompt="Explain what this Python function does:\n\ndef softmax(x):\n    e = np.exp(x - x.max())\n    return e / e.sum()"><span>⌘</span><b>Explore code</b><small>Continue a code prompt</small></button>
+          <button class="suggestion-card" data-prompt="ROMEO:\n"><span>✧</span><b>Try a story prompt</b><small>Shakespeare-inspired text</small></button>
+          <button class="suggestion-card" data-prompt="timestamp,open,high,low,close,volume\n"><span>▤</span><b>Shape a data table</b><small>Generate a sample CSV continuation</small></button>
+        </div>
+      </section>
 
-  <article class="panel code-panel">
-    <h2>Autograd එකේ හදවත</h2>
-    <pre class="snippet"><code><span class="tok-kw">def</span> <span class="tok-fn">backward</span>(self, grad):
-    topo = <span class="tok-fn">_topo_sort</span>(self)
-    acc  = {self: grad}
-    <span class="tok-kw">for</span> node <span class="tok-kw">in</span> <span class="tok-fn">reversed</span>(topo):
-        g = acc.<span class="tok-fn">pop</span>(node, <span class="tok-kw">None</span>)
-        <span class="tok-kw">if</span> g <span class="tok-kw">is None</span>: <span class="tok-kw">continue</span>
-        node.grad = g
-        node.<span class="tok-fn">_backward</span>()   <span class="tok-c"># chain rule</span>
-        <span class="tok-kw">for</span> p <span class="tok-kw">in</span> node._prev:
-            acc[p] = acc.<span class="tok-fn">get</span>(p, <span class="tok-num">0</span>) + p.grad</code></pre>
-    <p class="muted small">
-      ඔක්කොම <span class="mono">minigpt/tensor.py</span> එකේ. Numerical gradient check
-      එකකින් 6 දශම ස්ථානය දක්වා verify කරලා තියෙනවා
-      (<span class="mono">tests/test_minigpt.py</span>).
-    </p>
-  </article>
-</section>
+      <section class="message-list" id="message-list" aria-live="polite" aria-label="Conversation"></section>
+      <div class="generation-error" id="generation-error" role="alert" hidden></div>
+    </main>
 
-<section class="panel wide" id="sources-panel">
-  <h2>Training data ආවේ කොහෙන්ද</h2>
-  <p class="muted small" id="sources-intro">
-    Model එක train වුණේ <strong>domain හතරකින්</strong>: (1) Tiny Shakespeare,
-    (2) GitHub API එකෙන් ගත්ත permissive licence (MIT / Apache-2.0 / BSD / ISC / MPL-2.0)
-    ඇති, වැඩිම stars තියෙන repositories 84, (3) ඔයාගේ <strong>trading data</strong> —
-    CSE audit report, Binance bot guide, trading architecture docs,
-    licensed trading repositories, සහ OHLCV / trade-log tables, සහ
-    (4) <strong>Sinhala + knowledge</strong> — si.wikipedia news/articles 33 MB,
-    Sinhala Tipitaka 26 MB, Q&amp;A pairs, LAION Open-Assistant repo,
-    Kaggle-style 159 CSV tables, සහ AI-for-database SQLite dump.
-    හැම මූලාශ්‍රයක්ම <span class="mono">data/combined/manifest.json</span>,
-    <span class="mono">data/github/manifest.json</span>,
-    <span class="mono">data/trading/manifest.json</span>,
-    <span class="mono">data/knowledge/manifest.json</span> එකේ තියෙනවා.
-  </p>
-  <div class="sources-grid" id="sources-grid">
-    <div class="src-skeleton"></div><div class="src-skeleton"></div><div class="src-skeleton"></div>
-    <div class="src-skeleton"></div><div class="src-skeleton"></div><div class="src-skeleton"></div>
-  </div>
-  <p class="muted small" id="sources-foot"></p>
-</section>
-
+    <footer class="composer-dock">
+      <div class="composer-shell">
+        <textarea id="prompt" rows="1" maxlength="4000" aria-label="Message" placeholder="Message miniGPT… (Enter to send)"></textarea>
+        <div class="composer-toolbar">
+          <div class="composer-tools">
+            <button class="tool-pill" id="image-tool" type="button" title="Image generation is not connected">＋ <span>Image</span></button>
+            <button class="tool-pill" id="research-tool" type="button" title="Research mode is not connected">⌕ <span>Research</span></button>
+            <button class="settings-toggle" id="settings-toggle" type="button" aria-expanded="false">⚙ <span>Controls</span></button>
+          </div>
+          <div class="composer-right">
+            <span id="chat-meta" class="chat-meta"></span>
+            <button class="send-button" id="generate" aria-label="Send message" title="Send message">↑</button>
+          </div>
+        </div>
+      </div>
+      <div class="settings-panel" id="settings-panel" hidden>
+        <label>Temperature <input type="range" id="temperature" min="0.1" max="1.8" step="0.05" value="0.7"><b id="v-temperature">0.70</b></label>
+        <label>Top-k <input type="range" id="top_k" min="0" max="200" step="5" value="40"><b id="v-top_k">40</b></label>
+        <label>Top-p <input type="range" id="top_p" min="0.1" max="1" step="0.01" value="0.92"><b id="v-top_p">0.92</b></label>
+        <label>Max tokens <input type="range" id="max_tokens" min="20" max="320" step="20" value="160"><b id="v-max_tokens">160</b></label>
+        <label class="seed-setting">Seed <input type="number" id="seed" min="0" step="1" placeholder="Random"></label>
+        <input type="hidden" id="repetition_penalty" value="1.12"><input type="hidden" id="no_repeat_ngram" value="3">
+      </div>
+      <p class="composer-disclaimer">miniGPT is an experimental 3.49M-parameter model. Don’t rely on it for factual, medical, legal, or financial advice. <a href="/training">About this model</a></p>
+    </footer>
+  </section>
+</div>
 {% endblock %}

@@ -38,28 +38,67 @@ def _checkpoint(filename: str) -> str:
 # draws; ``prompts`` are one-click examples for the playground.
 # ---------------------------------------------------------------------------
 REGISTRY: dict[str, dict] = {
-    # One merged corpus, now served with the character-safe BPE tokenizer.
-    # Earlier byte-token checkpoints remain available for comparison.
     "unified": {
-        "label": "Unified model",
-        "subtitle": "Shakespeare · GitHub code · trading · Sinhala · datasets · BPE-4096",
+        "label": "Unified BPE · v3",
+        "subtitle": "Sinhala · code · Shakespeare · 4,096-token BPE",
         "file": _checkpoint("gpt_unified_v3.npz"),
         "tokenizer": os.path.join(REPO_ROOT, "data", "combined_bpe_tokenizer.json"),
         "history": _checkpoint("train_history_unified_v3.json"),
         "accent": "#22d3ee",
         "sampling": {"temperature": 0.7, "top_k": 40, "top_p": 0.92,
-                     "max_tokens": 220, "repetition_penalty": 1.12,
+                     "max_tokens": 160, "repetition_penalty": 1.12,
                      "no_repeat_ngram": 3},
-        "prompts": [
-            "import numpy as np\n\ndef softmax(x):\n",
-            "def train(model, data):\n",
-            "BTCUSDT,1h,RSI 62.4 neutral-bullish crossover, MACD histogram ",
-            "timestamp,open,high,low,close,volume\n",
-            "ROMEO:\n",
-            "signal: BUY  pair: BTC/USDT  confidence: ",
-            "ශ්‍රී ලංකාව යනු",
-            "මහනුවර",
-        ],
+        "prompts": ["සිංහලෙන් කෙටි කතාවක් ලියන්න.",
+                    "Explain what this Python function does:",
+                    "ROMEO:\n", "timestamp,open,high,low,close,volume\n"],
+    },
+    "unified-v2": {
+        "label": "Unified bytes · v2",
+        "subtitle": "Merged corpus · byte tokenizer · 4,200 steps",
+        "file": _checkpoint("gpt_unified_v2.npz"),
+        "tokenizer": os.path.join(REPO_ROOT, "data", "combined_tokenizer.json"),
+        "history": _checkpoint("train_history_unified_v2.json"),
+        "accent": "#a78bfa",
+        "sampling": {"temperature": 0.65, "top_k": 40, "top_p": 0.92,
+                     "max_tokens": 160, "repetition_penalty": 1.12,
+                     "no_repeat_ngram": 3},
+        "prompts": ["ROMEO:\n", "def train(model, data):\n", "ශ්‍රී ලංකාව යනු"],
+    },
+    "unified-v1": {
+        "label": "Unified · v1",
+        "subtitle": "Shakespeare · code · trading · byte tokenizer",
+        "file": _checkpoint("gpt_unified.npz"),
+        "tokenizer": os.path.join(REPO_ROOT, "data", "combined_tokenizer.json"),
+        "history": _checkpoint("train_history_unified.json"),
+        "accent": "#f472b6",
+        "sampling": {"temperature": 0.7, "top_k": 40, "top_p": 0.92,
+                     "max_tokens": 160, "repetition_penalty": 1.1,
+                     "no_repeat_ngram": 3},
+        "prompts": ["ROMEO:\n", "def softmax(x):\n"],
+    },
+    "github": {
+        "label": "GitHub Code",
+        "subtitle": "Code-focused · byte tokenizer",
+        "file": _checkpoint("gpt_github.npz"),
+        "tokenizer": os.path.join(REPO_ROOT, "data", "github_tokenizer.json"),
+        "history": _checkpoint("train_history_github.json"),
+        "accent": "#34d399",
+        "sampling": {"temperature": 0.7, "top_k": 40, "top_p": 0.92,
+                     "max_tokens": 160, "repetition_penalty": 1.1,
+                     "no_repeat_ngram": 3},
+        "prompts": ["import numpy as np\n\ndef softmax(x):\n", "class "],
+    },
+    "shakespeare": {
+        "label": "Shakespeare",
+        "subtitle": "Classic text · byte tokenizer",
+        "file": _checkpoint("gpt_nano.npz"),
+        "tokenizer": os.path.join(REPO_ROOT, "data", "shakespeare_tokenizer.json"),
+        "history": _checkpoint("train_history_shakespeare.json"),
+        "accent": "#fbbf24",
+        "sampling": {"temperature": 0.75, "top_k": 40, "top_p": 0.92,
+                     "max_tokens": 160, "repetition_penalty": 1.1,
+                     "no_repeat_ngram": 3},
+        "prompts": ["ROMEO:\n", "To be, or not to be,"],
     },
 }
 
@@ -219,10 +258,44 @@ def training():
     )
 
 
+@app.get("/integrations")
+def integrations():
+    return render_template(
+        "integrations.html", page="integrations",
+        active=service.existing_key() or DEFAULT_MODEL,
+        models=[service.info(k) for k in REGISTRY],
+        registry={k: {"label": v["label"], "subtitle": v["subtitle"],
+                      "accent": v["accent"], "prompts": v["prompts"],
+                      "sampling": v["sampling"]}
+                  for k, v in REGISTRY.items()},
+    )
+
+
 # ---------------------------------------------------------------------- api
 @app.get("/api/models")
 def api_models():
     return jsonify({"default": DEFAULT_MODEL, "models": [service.info(k) for k in REGISTRY]})
+
+
+@app.get("/api/capabilities")
+def api_capabilities():
+    """Report honestly which modalities have a runnable backend right now."""
+    text_ready = any(os.path.exists(spec["file"]) for spec in REGISTRY.values())
+    return jsonify({
+        "modes": [
+            {"id": "chat", "label": "Chat", "available": text_ready,
+             "detail": "Local experimental text-completion checkpoints."},
+            {"id": "image", "label": "Image", "available": False,
+             "detail": "No image model or configured provider is installed."},
+            {"id": "video", "label": "Video", "available": False,
+             "detail": "Video generation needs a dedicated runtime or configured provider."},
+            {"id": "research", "label": "Research", "available": False,
+             "detail": "A web-search tool and a stronger instruction-following model are not connected."},
+            {"id": "agent", "label": "Agent", "available": False,
+             "detail": "No safe tool-execution backend is configured."},
+        ],
+        "note": "Reference projects are not executable integrations; no API keys or external model services are configured.",
+    })
 
 
 @app.get("/api/status")

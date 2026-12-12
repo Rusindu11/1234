@@ -8,6 +8,10 @@ const REGISTRY = window.MINIGPT_REGISTRY || {};
 const state = {
   model: window.MINIGPT_ACTIVE || Object.keys(REGISTRY)[0],
   available: {},
+  mode: "chat",
+  conversations: [],
+  conversationId: null,
+  capabilities: {},
 };
 
 function promptFor(modelKey) {
@@ -25,6 +29,10 @@ function setModel(key, { silent = false } = {}) {
   $$(".model-chip").forEach((chip) =>
     chip.classList.toggle("active", chip.dataset.model === key)
   );
+  const picker = $("#model-select");
+  if (picker) picker.value = key;
+  const context = $("#model-context");
+  if (context) context.textContent = (REGISTRY[key] || {}).subtitle || "Local model";
   const accent = (REGISTRY[key] || {}).accent || "#8b5cf6";
   document.documentElement.style.setProperty("--model-accent", accent);
   const area = $("#prompt");
@@ -35,6 +43,12 @@ function setModel(key, { silent = false } = {}) {
   }
   applySampling((REGISTRY[key] || {}).sampling);
   if (!silent) toast(`${(REGISTRY[key] || {}).label || key} model එකට මාරු වුණා`);
+  const activeChat = state.conversations.find((chat) => chat.id === state.conversationId);
+  if (activeChat) {
+    activeChat.model = key;
+    saveConversations();
+    renderConversationList();
+  }
   loadSources(key);
   refreshStatus();
 }
@@ -62,12 +76,19 @@ function bindModelSwitch() {
   document.querySelectorAll(".model-chip").forEach((chip) => {
     chip.addEventListener("click", () => {
       if (chip.classList.contains("unavailable")) {
-        toast("මේ model එක තවම train වෙනවා — checkpoint එක එනකම් ඉන්න 🙂", true);
+        toast("This checkpoint is not available in this installation yet.", true);
         return;
       }
       setModel(chip.dataset.model);
     });
   });
+  const picker = $("#model-select");
+  if (picker) {
+    picker.value = state.model;
+    picker.addEventListener("change", () => setModel(picker.value));
+  }
+  const context = $("#model-context");
+  if (context) context.textContent = (REGISTRY[state.model] || {}).subtitle || "Local model";
   const area = $("#prompt");
   if (area) area.placeholder = promptFor(state.model);
 }
@@ -236,14 +257,19 @@ function updateStatusChrome(model) {
   const text = $("#nav-status-text");
   if (!wrap || !text) return;
   const notice = $("#not-ready");
+  const banner = $("#readiness-banner");
+  const bannerText = $("#readiness-text");
   if (model && model.ready) {
     wrap.classList.add("ready");
     text.textContent = model.step ? `step ${model.step}` : "model ready";
     if (notice) notice.hidden = true;
+    if (banner) banner.hidden = true;
   } else {
     wrap.classList.remove("ready");
-    text.textContent = "training…";
+    text.textContent = "model unavailable";
     if (notice) notice.hidden = false;
+    if (banner) banner.hidden = false;
+    if (bannerText) bannerText.textContent = "Selected checkpoint is not available here.";
   }
 }
 
@@ -263,12 +289,144 @@ function updateHero(model) {
 }
 
 /* ---------------------------------------------------------------- generate */
+const CHAT_STORAGE_KEY = "minigpt-conversations-v1";
+
+function saveConversations() {
+  try {
+    localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(state.conversations.slice(0, 50)));
+  } catch (_) {
+    toast("Could not save chat history in this browser.", true);
+  }
+}
+
+function activeConversation() {
+  return state.conversations.find((chat) => chat.id === state.conversationId) || null;
+}
+
+function renderConversationList() {
+  const list = $("#conversation-list");
+  if (!list) return;
+  list.replaceChildren();
+  state.conversations.slice(0, 30).forEach((chat) => {
+    const row = document.createElement("div");
+    row.className = `conversation-row${chat.id === state.conversationId ? " active" : ""}`;
+    const open = document.createElement("button");
+    open.className = "conversation-open";
+    open.type = "button";
+    open.textContent = chat.title || "New conversation";
+    open.title = open.textContent;
+    open.addEventListener("click", () => openConversation(chat.id));
+    const remove = document.createElement("button");
+    remove.className = "conversation-delete";
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", `Delete ${chat.title || "conversation"}`);
+    remove.addEventListener("click", (event) => {
+      event.stopPropagation();
+      state.conversations = state.conversations.filter((item) => item.id !== chat.id);
+      if (state.conversationId === chat.id) startNewChat();
+      saveConversations();
+      renderConversationList();
+    });
+    row.append(open, remove);
+    list.append(row);
+  });
+}
+
+function renderMessages() {
+  const list = $("#message-list");
+  const welcome = $("#welcome-screen");
+  const chat = activeConversation();
+  if (!list || !chat) return;
+  list.replaceChildren();
+  (chat.messages || []).forEach((message) => {
+    const article = document.createElement("article");
+    article.className = `message message-${message.role}`;
+    const avatar = document.createElement("span");
+    avatar.className = `message-avatar ${message.role === "assistant" ? "assistant-avatar" : "user-avatar"}`;
+    avatar.textContent = message.role === "assistant" ? "✳" : "Y";
+    const content = document.createElement("div");
+    content.className = "message-content";
+    const label = document.createElement("b");
+    label.className = "message-label";
+    label.textContent = message.role === "assistant" ? "miniGPT · experimental" : "You";
+    const body = document.createElement("p");
+    body.className = "message-text";
+    body.textContent = message.content;
+    content.append(label, body);
+    article.append(avatar, content);
+    list.append(article);
+  });
+  const hasMessages = Boolean(chat.messages && chat.messages.length);
+  if (welcome) welcome.hidden = hasMessages;
+  list.hidden = !hasMessages;
+  const main = $("#chat-main");
+  if (main) main.scrollTop = main.scrollHeight;
+}
+
+function startNewChat() {
+  state.mode = "chat";
+  $$(".mode-item").forEach((button) => button.classList.toggle("active", button.dataset.mode === "chat"));
+  const notice = $("#mode-notice");
+  if (notice) notice.hidden = true;
+  const id = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  state.conversationId = id;
+  state.conversations.unshift({ id, title: "New chat", model: state.model, messages: [] });
+  saveConversations();
+  renderConversationList();
+  renderMessages();
+  const prompt = $("#prompt");
+  if (prompt) {
+    prompt.value = "";
+    prompt.focus();
+  }
+  closeMobileSidebar();
+}
+
+function openConversation(id) {
+  const chat = state.conversations.find((item) => item.id === id);
+  if (!chat) return;
+  state.conversationId = id;
+  if (chat.model && REGISTRY[chat.model]) setModel(chat.model, { silent: true });
+  renderConversationList();
+  renderMessages();
+  closeMobileSidebar();
+}
+
+function closeMobileSidebar() {
+  document.body.classList.remove("sidebar-open");
+}
+
+function showMode(mode) {
+  state.mode = mode;
+  $$(".mode-item").forEach((button) => button.classList.toggle("active", button.dataset.mode === mode));
+  const notice = $("#mode-notice");
+  if (mode === "chat") {
+    if (notice) notice.hidden = true;
+    return;
+  }
+  const capability = (state.capabilities.modes || []).find((item) => item.id === mode);
+  if (notice) {
+    notice.hidden = false;
+    notice.innerHTML = `<b>${escapeHtml(capability?.label || mode)} isn’t connected yet.</b> ${escapeHtml(capability?.detail || "No backend is configured.")} <a href="/integrations">See integration notes.</a>`;
+  }
+  toast(capability?.detail || "This tool has no generation backend configured yet.", true);
+}
+
+async function loadCapabilities() {
+  try {
+    const response = await fetch("/api/capabilities");
+    state.capabilities = await response.json();
+  } catch (_) {
+    state.capabilities = { modes: [] };
+  }
+}
+
 function bindPlayground() {
   const form = $("#prompt");
   if (!form) return;
-
-  // live slider labels
-  $$('input[type="range"]').forEach((input) => {
+  const rangeInputs = $$('#settings-panel input[type="range"]');
+  rangeInputs.forEach((input) => {
     const label = $(`#v-${input.id}`);
     const paint = () => {
       if (label) label.textContent = Number(input.value).toFixed(input.step.includes(".") ? 2 : 0);
@@ -277,92 +435,120 @@ function bindPlayground() {
     paint();
   });
 
-  let exampleIdx = 0;
-  const sampleBtn = $("#sample-prompt");
-  if (sampleBtn) {
-    sampleBtn.addEventListener("click", () => {
-      const examples = (REGISTRY[state.model] || {}).prompts || [];
-      if (!examples.length) return;
-      form.value = examples[exampleIdx % examples.length];
-      exampleIdx += 1;
-      form.focus();
-    });
+  try {
+    state.conversations = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || "[]")
+      .filter((chat) => chat && chat.id && Array.isArray(chat.messages));
+  } catch (_) {
+    state.conversations = [];
   }
+  state.conversationId = state.conversations[0]?.id || null;
+  const restoredChat = activeConversation();
+  if (restoredChat?.model && REGISTRY[restoredChat.model]) setModel(restoredChat.model, { silent: true });
+  if (!state.conversationId) startNewChat();
+  renderConversationList();
+  renderMessages();
 
-  const clearBtn = $("#clear");
-  if (clearBtn) {
-    clearBtn.addEventListener("click", () => {
-      $("#output").innerHTML = '<span class="muted">output මෙහෙ පෙන්නයි…</span>';
-      $("#chat-meta").textContent = "";
-      form.focus();
-    });
-  }
+  $("#new-chat")?.addEventListener("click", startNewChat);
+  $$(".mode-item").forEach((button) => button.addEventListener("click", () => showMode(button.dataset.mode)));
+  $$(".suggestion-card").forEach((button) => button.addEventListener("click", () => {
+    form.value = button.dataset.prompt || "";
+    form.focus();
+    resizeComposer();
+  }));
+  $("#image-tool")?.addEventListener("click", () => showMode("image"));
+  $("#research-tool")?.addEventListener("click", () => showMode("research"));
+  $("#settings-toggle")?.addEventListener("click", (event) => {
+    const panel = $("#settings-panel");
+    if (!panel) return;
+    panel.hidden = !panel.hidden;
+    event.currentTarget.setAttribute("aria-expanded", String(!panel.hidden));
+  });
+  $("#menu-toggle")?.addEventListener("click", () => document.body.classList.add("sidebar-open"));
+  $("#sidebar-close")?.addEventListener("click", closeMobileSidebar);
+  $("#mobile-scrim")?.addEventListener("click", closeMobileSidebar);
 
-  const generate = async () => {
-    const prompt = form.value.trim();
-    if (!prompt) {
-      toast("Prompt එකක් දාන්න ඕන 🙂", true);
-      form.focus();
+  const send = async () => {
+    const question = form.value.trim();
+    if (!question) return;
+    if (state.mode !== "chat") {
+      showMode(state.mode);
       return;
     }
+    const chat = activeConversation();
+    if (!chat) return;
+    chat.model = state.model;
+    if (!chat.messages.length) chat.title = truncate(question.replace(/\s+/g, " "), 34);
+    chat.messages.push({ role: "user", content: question });
+    const historyForPrompt = chat.messages.slice(-8).map((message) =>
+      `${message.role === "user" ? "### Human" : "### Assistant"}:\n${message.content}`
+    ).join("\n\n");
+    const prompt = `${historyForPrompt}\n\n### Assistant:`;
+    const assistantMessage = { role: "assistant", content: "Thinking…", pending: true };
+    chat.messages.push(assistantMessage);
+    form.value = "";
+    resizeComposer();
+    renderConversationList();
+    renderMessages();
+    saveConversations();
 
     const button = $("#generate");
-    const output = $("#output");
     const meta = $("#chat-meta");
-    const caret = $("#caret");
     button.disabled = true;
-    button.textContent = "Generating…";
-    if (caret) caret.hidden = false;
-    meta.textContent = "sampling from the checkpoint…";
-
+    button.textContent = "…";
+    meta.textContent = "Generating locally";
     const body = {
       model: state.model,
       prompt,
-      temperature: Number($("#temperature").value),
-      top_k: Number($("#top_k").value),
-      top_p: Number($("#top_p").value),
-      max_tokens: Number($("#max_tokens").value),
-      repetition_penalty: Number($("#repetition_penalty").value),
-      no_repeat_ngram: Number($("#no_repeat_ngram").value),
-      seed: $("#seed").value ? Number($("#seed").value) : null,
+      temperature: Number($("#temperature")?.value || 0.7),
+      top_k: Number($("#top_k")?.value || 40),
+      top_p: Number($("#top_p")?.value || 0.92),
+      max_tokens: Number($("#max_tokens")?.value || 160),
+      repetition_penalty: Number($("#repetition_penalty")?.value || 1.12),
+      no_repeat_ngram: Number($("#no_repeat_ngram")?.value || 3),
+      seed: $("#seed")?.value ? Number($("#seed").value) : null,
     };
-
     try {
-      const res = await fetch("/api/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
+      const response = await fetch("/api/generate", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-
-      const safePrompt = escapeHtml(prompt);
-      const safeGen = escapeHtml(data.completion);
-      output.innerHTML =
-        `<span class="prompt-text">${safePrompt}</span><span class="gen-text">${safeGen}</span>`;
-      const p = data.params || {};
-      meta.textContent =
-        `${data.elapsed_ms} ms · T=${p.temperature} · top-k=${p.top_k} · ` +
-        `rep=${p.repetition_penalty} · nogram=${p.no_repeat_ngram || "off"}` +
-        (p.seed !== null && p.seed !== undefined ? ` · seed=${p.seed}` : "");
-    } catch (err) {
-      output.innerHTML = `<span class="muted">⚠️ ${escapeHtml(err.message)}</span>`;
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      assistantMessage.content = data.completion || "";
+      assistantMessage.pending = false;
+      meta.textContent = `${data.elapsed_ms} ms · ${data.generated_tokens} tokens · ${data.model?.label || "local model"}`;
+      saveConversations();
+      renderMessages();
+    } catch (error) {
+      chat.messages = chat.messages.filter((message) => message !== assistantMessage);
+      const err = $("#generation-error");
+      if (err) {
+        err.textContent = error.message;
+        err.hidden = false;
+      }
       meta.textContent = "";
-      toast(err.message, true);
+      saveConversations();
+      renderMessages();
     } finally {
       button.disabled = false;
-      button.innerHTML = 'Generate <span class="kbd">↵</span>';
-      if (caret) caret.hidden = true;
+      button.textContent = "↑";
+      form.focus();
     }
   };
-
-  $("#generate").addEventListener("click", generate);
-  form.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter" && (ev.metaKey || ev.ctrlKey)) {
-      ev.preventDefault();
-      generate();
+  $("#generate")?.addEventListener("click", send);
+  form.addEventListener("input", resizeComposer);
+  form.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      send();
     }
   });
+}
+
+function resizeComposer() {
+  const input = $("#prompt");
+  if (!input) return;
+  input.style.height = "auto";
+  input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
 }
 
 function escapeHtml(str) {
@@ -519,11 +705,14 @@ function drawLr(history) {
 
 /* -------------------------------------------------------------------- init */
 document.addEventListener("DOMContentLoaded", () => {
-  const page = location.pathname === "/training" ? "training" : "home";
+  const page = location.pathname === "/training"
+    ? "training"
+    : location.pathname === "/integrations" ? "integrations" : "home";
   document.body.dataset.page = page;
   bindModelSwitch();
   applySampling((REGISTRY[state.model] || {}).sampling);
   bindPlayground();
+  loadCapabilities();
   loadSources(state.model);
   refreshStatus();
   setInterval(refreshStatus, 15000);
