@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://api.binance.com; img-src 'self' data:"
+    />
+    <title>Pulse · Spot agent</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <svg style="display: none" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="wave" viewBox="0 0 24 24">
+        <path d="M2 13h5l4-10 3 18 3-10h5" />
+      </symbol>
+      <symbol id="grid" viewBox="0 0 24 24">
+        <rect x="3" y="3" width="7" height="7" rx="2" />
+        <rect x="14" y="3" width="7" height="7" rx="2" />
+        <rect x="3" y="14" width="7" height="7" rx="2" />
+        <rect x="14" y="14" width="7" height="7" rx="2" />
+      </symbol>
+      <symbol id="history" viewBox="0 0 24 24">
+        <path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v6l4 2" />
+      </symbol>
+      <symbol id="key" viewBox="0 0 24 24">
+        <path d="M14 14a6 6 0 1 0-4-4l-8 8v4h5v-3h3z" />
+        <circle cx="16" cy="8" r="1" />
+      </symbol>
+    </svg>
+    <header>
+      <div class="row wrap">
+        <strong
+          ><i
+            ><svg><use href="#wave" /></svg></i
+          >Pulse</strong
+        >
+        <nav>
+          <button class="active">
+            <svg><use href="#grid" /></svg>Overview</button
+          ><button>
+            <svg><use href="#history" /></svg>Activity</button
+          ><button>
+            <svg><use href="#key" /></svg>Binance
+          </button>
+        </nav>
+        <span class="pill" id="mode">Paper mode</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <section>
+        <div class="row title">
+          <h1>Trading desk</h1>
+          <button id="refresh">
+            <svg viewBox="0 0 24 24">
+              <path d="M20 4v6h-6M20 10a8 8 0 1 0 0 5" /></svg
+            ><span id="source">Sample data</span>
+          </button>
+        </div>
+        <div class="layout">
+          <article class="market">
+            <div class="row">
+              <strong
+                ><b class="coin"
+                  ><svg viewBox="0 0 24 24" style="stroke-width: 2.4">
+                    <path
+                      d="M5 5h9a3.5 3.5 0 0 1 0 7H8h7a3.5 3.5 0 0 1 0 7H5M8 5v14M10 2v3m4-3v3m-4 14v3m4-3v3"
+                    /></svg
+                ></b>
+                BTC<span>/ USDT</span></strong
+              ><small>BINANCE SPOT</small>
+            </div>
+            <h2 id="price"></h2>
+            <div id="change"></div>
+            <canvas></canvas>
+            <div class="row periods">
+              <button>1H</button><button>4H</button
+              ><button class="active">12H</button><button>24H</button>
+            </div>
+          </article>
+          <article class="agent">
+            <div class="row">
+              <strong
+                ><svg><use href="#wave" /></svg>AI agent</strong
+              ><small>k-NN · 5m</small>
+            </div>
+            <h2 id="signal"></h2>
+            <div id="reason"></div>
+            <div class="meter"></div>
+            <div class="row"><span>Up moves</span><span>Down / flat</span></div>
+            <hr />
+            <div class="row">
+              <strong id="bot">Paper bot</strong><span id="state">Stopped</span>
+            </div>
+            <p id="hint"></p>
+            <button class="primary" id="run">Start paper bot</button>
+          </article>
+          <article id="account">
+            <div class="row">
+              <strong>Paper portfolio</strong><button id="reset">Reset</button>
+            </div>
+            <div class="stats">
+              <div>Equity (USDT)<b id="equity"></b></div>
+              <div>Total P&amp;L<b id="profit"></b></div>
+              <div>Cash (USDT)<b id="cash"></b></div>
+              <div>Position (BTC)<b id="btc"></b></div>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section hidden>
+        <h1>Paper activity</h1>
+        <article id="log"></article>
+      </section>
+      <section hidden>
+        <h1>Binance Spot</h1>
+        <article>
+          <strong>Real money trading</strong>
+          <p id="connection"></p>
+          <p>
+            Only use a dedicated HMAC key with Spot trading access. Disable
+            withdrawals and transfers. Restrict access to your IP and use a
+            low-balance account. Keys stay in memory for this session.
+          </p>
+          <button class="primary" id="connect">Connect Binance</button>
+        </article>
+      </section>
+      <footer>
+        15-minute outlook based on 21 similar historical patterns. Vote counts
+        are not probabilities. Trading can result in loss.
+      </footer>
+    </main>
+    <script src="model.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
