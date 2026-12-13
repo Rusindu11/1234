@@ -15,12 +15,38 @@ public class Main extends Activity {
 
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private WebView web;
-  private String key, secret;
-  private boolean active, busy;
+  private volatile String key;
+  private String secret;
+  private volatile boolean active;
+  private boolean busy;
   private AlertDialog dialog;
-  private long close;
-  private int generation;
-  private String selected = "BTCUSDT";
+  private final ExecutorService feeds = Executors.newFixedThreadPool(3);
+  private final Feed[] slots = new Feed[3];
+  private volatile int focused = -1;
+
+  private static final class Feed {
+
+    final String symbol;
+    final int token;
+    long close, trade;
+    double price;
+
+    Feed(String symbol, int token) {
+      this.symbol = symbol;
+      this.token = token;
+    }
+  }
+
+  private static JSONObject latest(String symbol) throws Exception {
+    JSONObject tick = new JSONArray(Binance.latest(symbol)).getJSONObject(0);
+    long age = System.currentTimeMillis() - tick.getLong("T");
+    double price = tick.getDouble("p");
+    if (
+      age < 0 || age >= 15000 || !Double.isFinite(price) || price <= 0
+    ) throw new IllegalArgumentException();
+    return tick;
+  }
+
   private Map<String, Market> markets = Collections.emptyMap();
 
   private static class Market {
@@ -49,15 +75,14 @@ public class Main extends Activity {
       if (
         rate == null || !(inverse ? rate.quote : rate.base).equals(quote)
       ) throw new IllegalArgumentException();
-      JSONObject tick = new JSONObject(Binance.ticker(rate.symbol));
-      if (
-        !rate.symbol.equals(tick.getString("symbol"))
-      ) throw new IllegalArgumentException();
-      return Binance.budget(tick.getString("price"), inverse, precision);
+      return Binance.budget(
+        latest(rate.symbol).getString("p"),
+        inverse,
+        precision
+      );
     }
   }
 
-  private double price;
   private SharedPreferences prefs;
 
   @Override
@@ -126,6 +151,7 @@ public class Main extends Activity {
   @Override
   protected void onPause() {
     active = false;
+    for (Feed f : slots) if (f != null) f.trade = 0;
     web.onPause();
     super.onPause();
   }
@@ -139,6 +165,7 @@ public class Main extends Activity {
 
   @Override
   protected void onDestroy() {
+    feeds.shutdownNow();
     worker.shutdownNow();
     web.destroy();
     super.onDestroy();
@@ -269,44 +296,66 @@ public class Main extends Activity {
     }
 
     @JavascriptInterface
-    public void refresh(String symbol, int token) {
+    public void focus(int token) {
+      runOnUiThread(() -> focused = token);
+    }
+
+    @JavascriptInterface
+    public void refresh(String symbol, int token, boolean history) {
+      if (token < 0) return;
       runOnUiThread(() -> {
-        if (!selected.equals(symbol) || generation != token) close = 0;
-        selected = symbol;
-        generation = token;
-      });
-      worker.execute(() -> {
-        try {
-          JSONArray rows = new JSONArray(Binance.candles(symbol)),
-            clean = new JSONArray();
-          for (int i = 0; i < rows.length(); i++) {
-            JSONArray row = rows.getJSONArray(i);
-            long end = row.getLong(6);
-            if (end < System.currentTimeMillis()) clean.put(
-              new JSONArray().put(4, row.getDouble(4)).put(6, end)
-            );
-          }
-          JSONArray last = clean.getJSONArray(clean.length() - 1);
-          long time = last.getLong(6);
-          double value = last.getDouble(4);
-          runOnUiThread(() -> {
-            if (!isDestroyed() && token == generation) {
-              close = time;
-              price = value;
+        if (isDestroyed()) return;
+        int index = token % 3;
+        Feed old = slots[index];
+        if (
+          old == null || token != old.token || !old.symbol.equals(symbol)
+        ) slots[index] = new Feed(symbol, token);
+        Feed f = slots[index];
+        feeds.execute(() -> {
+          try {
+            JSONArray clean = new JSONArray();
+            if (history) {
+              JSONArray rows = new JSONArray(Binance.candles(symbol));
+              for (int i = 0; i < rows.length(); i++) {
+                JSONArray row = rows.getJSONArray(i);
+                long end = row.getLong(6);
+                if (end < System.currentTimeMillis()) clean.put(
+                  new JSONArray().put(4, row.getDouble(4)).put(6, end)
+                );
+              }
+            }
+            long end = history
+              ? clean.getJSONArray(clean.length() - 1).getLong(6)
+              : 0;
+            JSONObject tick = latest(symbol);
+            long time = tick.getLong("T");
+            double value = tick.getDouble("p");
+            runOnUiThread(() -> {
+              if (isDestroyed() || slots[index] != f) return;
+              if (history) f.close = clean.length() >= 200 ? end : 0;
+              f.trade = active ? time : 0;
+              f.price = value;
               web.evaluateJavascript(
-                "candles(" + token + "," + clean + ")",
+                "snapshot(" +
+                  token +
+                  "," +
+                  f.trade +
+                  "," +
+                  value +
+                  "," +
+                  (history ? clean.toString() : "null") +
+                  ")",
                 null
               );
-            }
-          });
-        } catch (Exception ex) {
-          runOnUiThread(() -> {
-            if (!isDestroyed() && token == generation) {
-              close = 0;
-              web.evaluateJavascript("candles(" + token + ",null)", null);
-            }
-          });
-        }
+            });
+          } catch (Exception ex) {
+            runOnUiThread(() -> {
+              if (isDestroyed() || slots[index] != f) return;
+              f.trade = 0;
+              web.evaluateJavascript("snapshot(" + token + ",0,0,null)", null);
+            });
+          }
+        });
       });
     }
 
@@ -320,12 +369,7 @@ public class Main extends Activity {
           !("BUY".equals(side) || "SELL".equals(side))
         ) return;
         Market market = markets.get(symbol);
-        if (
-          token != generation ||
-          !selected.equals(symbol) ||
-          market == null ||
-          !market.allowed
-        ) return;
+        if (token != focused || market == null || !market.allowed) return;
         if (prefs.contains("pending")) {
           dialog = new AlertDialog.Builder(Main.this)
             .setTitle("Verify previous order")
@@ -340,10 +384,10 @@ public class Main extends Activity {
             .show();
           return;
         }
-        if (!valid(stamp)) {
+        if (!valid(market, token, stamp)) {
           message(
             "Order locked",
-            "Refresh data or wait for the next closed candle. One live attempt per candle."
+            "Refresh data or wait for the next closed candle. One live attempt per pair per candle."
           );
           return;
         }
@@ -360,14 +404,26 @@ public class Main extends Activity {
     }
   }
 
-  private boolean valid(long stamp) {
+  private boolean valid(Market market, int token, long stamp) {
+    if (
+      token < 0 || token != focused || market != markets.get(market.symbol)
+    ) return false;
+    Feed feed = slots[token % 3];
+    if (
+      feed == null || feed.token != token || !feed.symbol.equals(market.symbol)
+    ) return false;
+    long tickAge = System.currentTimeMillis() - feed.trade;
     long age = System.currentTimeMillis() - stamp;
     return (
       active &&
       key != null &&
-      stamp == close &&
+      stamp == feed.close &&
+      tickAge >= 0 &&
+      tickAge < 15000 &&
+      feed.trade > stamp &&
       age >= 0 &&
       age < 300000 &&
+      stamp > prefs.getLong("last:" + market.symbol, 0) &&
       stamp > prefs.getLong("last", 0)
     );
   }
@@ -381,15 +437,14 @@ public class Main extends Activity {
     long stamp,
     String id
   ) {
-    if (
-      !valid(stamp) ||
-      busy ||
-      token != generation ||
-      markets.get(selected) != market
-    ) return;
+    if (!valid(market, token, stamp) || busy) return;
     if (
       !test &&
-      !prefs.edit().putLong("last", stamp).putString("pending", id).commit()
+      !prefs
+        .edit()
+        .putLong("last:" + market.symbol, stamp)
+        .putString("pending", id)
+        .commit()
     ) {
       message("Storage error", "Order not sent.");
       return;
@@ -406,18 +461,47 @@ public class Main extends Activity {
     worker.execute(() -> {
       try {
         String amount = test ? market.budget(book) : fixedAmount;
+        if (!test) {
+          // Never send an order after waiting in the queue on an expired quote.
+          try {
+            if (!market.quote.equals("USDT")) {
+              // Check the conversion again without changing the approved quantity.
+              java.math.BigDecimal now = new java.math.BigDecimal(
+                market.budget(book)
+              );
+              if (
+                new java.math.BigDecimal(amount).compareTo(
+                  now.multiply(new java.math.BigDecimal("1.01"))
+                ) > 0
+              ) throw new IllegalStateException();
+            }
+            long trade = latest(market.symbol).getLong("T");
+            if (
+              !active ||
+              k != key ||
+              token != focused ||
+              trade <= stamp ||
+              System.currentTimeMillis() - stamp >= 300000
+            ) throw new IllegalStateException();
+          } catch (Exception expired) {
+            runOnUiThread(() -> {
+              busy = false;
+              prefs.edit().remove("pending").apply();
+              message(
+                "Quote or session expired",
+                "Order not sent. Wait for a new signal."
+              );
+            });
+            return;
+          }
+        }
         String target = amount + " " + market.quote;
         JSONObject response = new JSONObject(
           Binance.order(test, market.symbol, amount, side, id, k, v)
         );
         if (test) runOnUiThread(() -> {
           busy = false;
-          if (
-            k != key ||
-            !valid(stamp) ||
-            token != generation ||
-            markets.get(selected) != market
-          ) return;
+          if (k != key || !valid(market, token, stamp)) return;
           long deadline = android.os.SystemClock.elapsedRealtime() + 30000;
           dialog = new AlertDialog.Builder(this)
             .setTitle("REAL MONEY · " + side + " " + market.base)
@@ -433,8 +517,8 @@ public class Main extends Activity {
                     " to receive about " +
                     target +
                     ".") +
-                "\nLast close: " +
-                price +
+                "\nLatest trade: " +
+                slots[token % 3].price +
                 " " +
                 market.quote +
                 "\nActual price may differ. Fees apply. This cannot be undone."
@@ -442,9 +526,8 @@ public class Main extends Activity {
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Confirm " + side, (d, i) -> {
               if (
-                valid(stamp) &&
+                valid(market, token, stamp) &&
                 k == key &&
-                token == generation &&
                 android.os.SystemClock.elapsedRealtime() < deadline
               ) submit(false, market, token, amount, side, stamp, id);
               else message("Expired", "Order not sent.");
@@ -477,7 +560,10 @@ public class Main extends Activity {
             test ? "Validation failed" : "Order status unknown",
             test
               ? "No live order sent. Check key permissions, balance, device clock, network and Binance restrictions."
-              : "Do not retry. Check Binance history. Client ID: " + id
+              : "Do not retry. Check Binance history for " +
+                  market.symbol +
+                  ". Client ID: " +
+                  id
           );
         });
       }

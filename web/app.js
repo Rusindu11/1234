@@ -8,38 +8,42 @@ const fmt = (n) =>
     maximumFractionDigits: 2,
   });
 const native = window.Spot;
-let seed = 46,
-  mock = 60210;
-function nextSample(i) {
-  seed = (seed * 16807) % 2147483647;
-  mock += 145 * (seed / 2147483647 - 0.47) + 10 * Math.cos(i / 7);
-  return mock;
-}
-const demo = Array.from({ length: 500 }, (_, i) => nextSample(i));
-let simulating = false,
-  savedWallet,
-  tick = 500;
-let data = demo,
-  hours = 12,
-  stamp = 0,
-  running = false,
+let hours = 12,
   live = false,
-  pending = false,
-  error = false;
-const fresh = () =>
-  stamp > 0 && Date.now() - stamp < 370000 && Date.now() >= stamp;
+  current = 0;
 const empty = () => ({ cash: 1000, position: 0, log: [], last: 0 });
-let base = "BTC",
-  quote = "USDT",
-  symbol = "BTCUSDT",
-  generation = 1;
+function slot(base, quote, token) {
+  const symbol = base + quote;
+  return {
+    base,
+    quote,
+    symbol,
+    token,
+    wallet: loadWallet(symbol),
+    data: [],
+    price: 0,
+    trade: 0,
+    lastTrade: 0,
+    stamp: 0,
+    pending: false,
+    error: false,
+    running: false,
+  };
+}
+const slots = [
+  slot("BTC", "USDT", 0),
+  slot("ETH", "USDT", 1),
+  slot("SOL", "USDT", 2),
+];
+const active = () => slots[current];
+const tradable = (f) => freshFeed(f) && !!f.prediction && !document.hidden;
 let markets =
   "BTC ETH BNB SOL XRP DOGE ADA TRX LINK LTC BCH AVAX SHIB PEPE SUI DOT NEAR UNI AAVE ATOM XLM ETC FIL ICP ARB OP TON POL INJ RENDER WIF BONK HBAR SEI USDC"
     .split(" ")
     .map((asset) => [asset, "USDT", false]);
 let catalogStatus = "Offline examples",
   loading = false;
-const pairName = () => base + " / " + quote;
+
 function marketPrice(n) {
   const digits =
     n >= 100
@@ -52,7 +56,7 @@ function marketPrice(n) {
     maximumFractionDigits: digits,
   });
 }
-function loadWallet() {
+function loadWallet(symbol) {
   try {
     const saved = JSON.parse(
       localStorage.getItem("paper:" + symbol) ||
@@ -63,29 +67,32 @@ function loadWallet() {
   } catch {}
   return empty();
 }
-let wallet = loadWallet();
-function save() {
-  if (!simulating)
-    try {
-      localStorage.setItem("paper:" + symbol, JSON.stringify(wallet));
-    } catch {}
+function save(f) {
+  try {
+    localStorage.setItem("paper:" + f.symbol, JSON.stringify(f.wallet));
+  } catch {}
+}
+function focusSlot(i) {
+  current = i;
+  native?.focus(active().token);
+  render();
 }
 function selectMarket(b, q) {
   $("#picker").close();
-  if (b === base && q === quote) return;
-  stopSimulation();
-  running = false;
-  pending = false;
-  error = false;
-  stamp = 0;
-  generation++;
-  base = b;
-  quote = q;
-  symbol = b + q;
-  wallet = loadWallet();
-  data = demo;
-  render();
-  refresh();
+  const existing = slots.findIndex((f) => f.symbol === b + q);
+  if (existing >= 0) {
+    focusSlot(existing);
+    return;
+  }
+  const old = active();
+  if (
+    old.running &&
+    !confirm(`Stop ${old.symbol} and replace it with ${b + q}?`)
+  )
+    return;
+  slots[current] = slot(b, q, old.token + 3);
+  focusSlot(current);
+  refresh(active());
 }
 function filterMarkets() {
   const term = $("#search")
@@ -108,7 +115,7 @@ function filterMarkets() {
     for (const [b, q] of list.slice(offset, offset + 60)) {
       const button = document.createElement("button");
       button.textContent = b + " / " + q;
-      if (b === base && q === quote) button.className = "active";
+      if (slots.some((f) => f.symbol === b + q)) button.className = "active";
       button.onclick = () => selectMarket(b, q);
       panel.append(button);
     }
@@ -231,7 +238,23 @@ function draw() {
   c.height = h * d;
   const ctx = c.getContext("2d");
   ctx.scale(d, d);
-  const p = data.slice(-hours * 12 - 1),
+  const f = active();
+  if (!freshFeed(f)) {
+    ctx.fillStyle = "#939da1";
+    ctx.textAlign = "center";
+    ctx.font = "14px Arial";
+    ctx.fillText(
+      f.error || f.stamp
+        ? "Feed paused · Waiting for fresh trades"
+        : "Connecting to Binance…",
+      w / 2,
+      h / 2,
+    );
+    text("#change", "Live data required");
+    $("#change").style.color = "";
+    return;
+  }
+  const p = [...f.data.slice(-hours * 12), f.price],
     last = p[p.length - 1],
     change = (last / p[0] - 1) * 100;
   const minutes = (p.length - 1) * 5;
@@ -259,11 +282,7 @@ function draw() {
     ctx.stroke();
     ctx.textAlign = i === 0 ? "left" : i === 4 ? "right" : "center";
     ctx.fillText(
-      i === 4
-        ? stamp
-          ? "Close"
-          : "Sample"
-        : `−${elapsed((minutes * (4 - i)) / 4)}`,
+      i === 4 ? "Live" : `−${elapsed((minutes * (4 - i)) / 4)}`,
       (w * i) / 4,
       h - 3,
     );
@@ -292,47 +311,72 @@ function draw() {
 }
 window.onresize = draw;
 function render() {
-  const price = data[data.length - 1],
-    enough = data.length >= 200,
-    { signal, up } =
-      enough && (simulating || (fresh() && !error))
-        ? predict(data)
-        : { signal: "WAIT", up: 0 },
-    ready = fresh() && !error;
+  const f = active(),
+    { wallet, base, quote, symbol, running, price, data } = f;
+  const ready = freshFeed(f),
+    enough = data.length >= 200;
+  const { signal, up } = tradable(f) ? f.prediction : { signal: "WAIT", up: 0 };
   text(
     "#source",
-    simulating
-      ? "Simulation"
-      : !stamp
-        ? error
-          ? "Sample · Retry"
-          : "Sample data"
-        : ready
-          ? "Close " + new Date(stamp).toLocaleTimeString()
-          : "Stale · Retry",
+    ready
+      ? "Live · " + new Date(f.trade).toLocaleTimeString()
+      : f.error || f.stamp
+        ? "Paused · Retry"
+        : "Connecting…",
   );
+  $("#source").className = ready ? "green" : "";
+  slots.forEach((item, i) => {
+    const card = all("#slots button")[i],
+      ok = tradable(item);
+    card.classList.toggle("selected", i === current);
+    card.setAttribute("aria-pressed", String(i === current));
+    card.querySelector("b").textContent = item.base + "/" + item.quote;
+    card.querySelector("em").textContent = freshFeed(item)
+      ? marketPrice(item.price)
+      : "—";
+    const label = card.querySelector("span");
+    label.textContent = !ok
+      ? item.running
+        ? "Paused"
+        : "Waiting"
+      : (item.running ? "● " : "") + item.prediction.signal;
+    label.className = ok
+      ? item.prediction.signal === "SELL"
+        ? "red"
+        : item.running || item.prediction.signal === "BUY"
+          ? "green"
+          : ""
+      : "";
+  });
+  const count = slots.filter((s) => s.running).length;
+  text(
+    "#summary",
+    live
+      ? "3 markets · Confirm orders individually"
+      : `${count} / 3 paper bots enabled`,
+  );
+  $("#batch").hidden = live;
+  text("#batch", count ? "Stop all" : "Start all ready");
+  $("#batch").disabled = !count && !slots.some(tradable);
   const eligible = markets.some(
     ([b, q, ok]) => b === base && q === quote && ok,
   );
-  text("#pairName", pairName());
-  text(".coin", base === "BTC" ? "₿" : Array.from(base)[0]);
-  text("#historyTitle", "Paper activity · " + pairName());
+  text("#pairName", base + " / " + quote);
+  text(".coin", Array.from(base)[0]);
+  text("#historyTitle", "Paper activity · " + (base + " / " + quote));
   text("#equityLabel", `Equity (${quote})`);
   text("#cashLabel", `Cash (${quote})`);
   text("#positionLabel", `Position (${base})`);
-  text("#price", (!stamp ? "Demo · " : "") + marketPrice(price) + " " + quote);
+  text("#price", ready ? marketPrice(price) + " " + quote : "—");
   draw();
-  text(
-    "#mode",
-    simulating ? "Simulation" : live ? "Live trading" : "Paper mode",
-  );
+  text("#mode", live ? "Live trading" : "Paper mode");
   $("#mode").classList.toggle("red", live);
   text("#signal", signal[0] + signal.slice(1).toLowerCase());
   $("#signal").className =
     signal === "BUY" ? "green" : signal === "SELL" ? "red" : "";
   text(
     "#reason",
-    !enough
+    ready && !enough
       ? `${data.length} / 200 closed candles available.`
       : signal === "WAIT"
         ? "Waiting for market data."
@@ -346,41 +390,41 @@ function render() {
     }),
   );
   text("#bot", live ? "Spot order" : "Paper bot");
-  text("#state", live ? "Manual" : running ? "Running" : "Stopped");
+  text(
+    "#state",
+    live
+      ? "Manual"
+      : running
+        ? tradable(f)
+          ? "Running"
+          : "Paused"
+        : "Stopped",
+  );
   text(
     "#hint",
-    simulating
-      ? "Synthetic prices · One step every 2 seconds. Demo trades are discarded when stopped."
+    !ready
+      ? "No fresh trade. Trading pauses until Binance data returns."
       : !enough
-        ? "New listing · Signals start after 200 closed candles."
-        : !stamp && !live
-          ? "Binance unavailable. Try the bot with synthetic prices, or tap refresh."
-          : !ready
-            ? "Waiting for fresh Binance data. Trading is disabled."
-            : live
-              ? eligible
-                ? `Market · ≈10 USDT in ${quote}. Check exact amount before confirming.`
-                : "Live unavailable · Reload markets or choose another pair."
-              : `10 ${quote} per simulated entry · 0.1% fee per side. Runs while open.`,
+        ? "Waiting for 200 closed candles."
+        : live
+          ? eligible
+            ? `Market · ≈10 USDT in ${quote}. Confirm the exact amount.`
+            : "Live orders unavailable for this market. Reload markets."
+          : `10 ${quote} per simulated entry · Live prices · 0.1% fee per side.`,
   );
   text(
     "#run",
     live
-      ? signal === "HOLD" || signal === "WAIT"
-        ? "No trade signal"
-        : `Review ${signal} · ${symbol}`
-      : simulating
-        ? "End simulation"
-        : running
-          ? "Stop paper bot"
-          : !stamp
-            ? "Run simulation"
-            : "Start paper bot",
+      ? signal === "BUY" || signal === "SELL"
+        ? `Review ${signal} · ${symbol}`
+        : "No trade signal"
+      : running
+        ? "Stop paper bot"
+        : "Start paper bot",
   );
-  $("#run").disabled =
-    (!enough && !running) ||
-    !(ready || running || (!live && !stamp)) ||
-    (live && (!eligible || signal === "HOLD"));
+  $("#run").disabled = live
+    ? !eligible || !["BUY", "SELL"].includes(signal)
+    : !running && !tradable(f);
   $("#account").hidden = live;
   const total = wallet.cash + wallet.position * price;
   text("#cash", fmt(wallet.cash));
@@ -388,19 +432,12 @@ function render() {
     "#position",
     wallet.position.toLocaleString("en-US", { maximumSignificantDigits: 8 }),
   );
-  text("#equity", wallet.position && !ready && !simulating ? "—" : fmt(total));
-  text(
-    "#profit",
-    wallet.position && !ready && !simulating ? "—" : fmt(total - 1000),
-  );
+  text("#equity", wallet.position && !ready ? "—" : fmt(total));
+  text("#profit", wallet.position && !ready ? "—" : fmt(total - 1000));
   $("#profit").className = total >= 1000 ? "green" : "red";
   text(
     "#log",
-    simulating
-      ? "Synthetic simulation · temporary history"
-      : wallet.log.length
-        ? ""
-        : "No paper trades yet. Start the bot on Overview.",
+    wallet.log.length ? "" : "No paper trades yet. Start the bot on Overview.",
   );
   for (const t of wallet.log) {
     const line = document.createElement("div");
@@ -419,129 +456,108 @@ function render() {
   $("#connect").disabled = !native;
   text("#connect", live ? "Disconnect and clear keys" : "Connect Binance");
 }
-function processSignal() {
-  if (
-    running &&
-    data.length >= 200 &&
-    !live &&
-    (simulating || (fresh() && !error)) &&
-    !document.hidden
-  ) {
-    step(
-      wallet,
-      data[data.length - 1],
-      simulating ? Date.now() : stamp,
-      predict(data).signal,
-    );
-    save();
+function processSignal(f) {
+  if (!live && !document.hidden && paperTick(f)) save(f);
+}
+all("#slots button").forEach(
+  (button, i) => (button.onclick = () => focusSlot(i)),
+);
+$("#batch").onclick = () => {
+  if (live) return;
+  const start = !slots.some((f) => f.running);
+  for (const f of slots) {
+    f.running = start && tradable(f);
+    processSignal(f);
   }
   render();
-}
-$("#run").onclick = () => {
-  if (live) {
-    if (data.length >= 200 && fresh() && !error)
-      native.review(symbol, generation, predict(data).signal, stamp);
-    return;
-  }
-  if (simulating) {
-    stopSimulation();
-    refresh();
-    return;
-  }
-  if (!stamp) {
-    savedWallet = wallet;
-    wallet = empty();
-    simulating = true;
-    data = demo.slice();
-  }
-  running = !running;
-  processSignal();
 };
-function stopSimulation() {
-  if (!simulating) return;
-  simulating = false;
-  running = false;
-  wallet = savedWallet;
-  data = demo;
-  render();
-}
-setInterval(() => {
-  if (!simulating || document.hidden) return;
-  data.shift();
-  data.push(nextSample(tick++));
-  processSignal();
-}, 2000);
-$("#reset").onclick = () => {
-  if (simulating) {
-    stopSimulation();
-    refresh();
+$("#run").onclick = () => {
+  const f = active();
+  if (live) {
+    if (tradable(f))
+      native.review(f.symbol, f.token, f.prediction.signal, f.stamp);
     return;
   }
-  if (confirm("Stop bot and clear simulated trades?")) {
-    running = false;
-    wallet = empty();
-    save();
+  f.running = !f.running && tradable(f);
+  processSignal(f);
+  render();
+};
+$("#reset").onclick = () => {
+  const f = active();
+  if (confirm(`Stop ${f.symbol} and clear its paper trades?`)) {
+    f.running = false;
+    f.wallet = empty();
+    save(f);
     render();
   }
 };
-$("#connect").onclick = () => {
-  stopSimulation();
-  native.session(!live);
-};
+$("#connect").onclick = () => native.session(!live);
 window.sessionChanged = (on) => {
-  stopSimulation();
   live = on;
-  running = false;
+  for (const f of slots) f.running = false;
   tab(0);
 };
-window.candles = (token, rows) => {
-  if (token !== generation) return;
-  pending = false;
-  if (simulating) return;
+window.snapshot = (token, time, price, rows) => {
+  const f = slots[token % 3];
+  if (!f || token !== f.token) return;
+  f.pending = false;
   try {
-    const closed = rows.filter((r) => Number(r[6]) < Date.now());
-    const p = closed.map((r) => Number(r[4]));
-    if (p.length < 2 || p.some((v) => !Number.isFinite(v) || v <= 0))
-      throw Error();
-    const end = Number(closed[closed.length - 1][6]);
-    if (
-      end < stamp ||
-      Date.now() - end > 370000 ||
-      closed.some((r, i) => end - r[6] !== 300000 * (p.length - 1 - i))
-    )
-      throw Error();
-    data = p;
-    stamp = end;
-    error = false;
+    if (document.hidden || !navigator.onLine) throw Error();
+    updateFeed(f, time, price, rows);
+    f.error = false;
+    processSignal(f);
   } catch {
-    error = true;
+    f.error = true;
+    f.trade = 0;
   }
-  processSignal();
+  render();
 };
-async function refresh() {
-  if (simulating || pending || document.hidden) return;
-  pending = true;
-  const token = generation;
+async function publicData(path) {
+  const res = await fetch("https://api.binance.com/api/v3/" + path, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!res.ok) throw Error();
+  return res.json();
+}
+async function refresh(f) {
+  if (document.hidden || f.pending) return;
+  f.pending = true;
+  const history =
+    !f.stamp || Date.now() - f.stamp > 300000 || Date.now() < f.stamp;
   if (native) {
-    native.refresh(symbol, token);
+    native.refresh(f.symbol, f.token, history);
     return;
   }
+  const sym = encodeURIComponent(f.symbol);
   try {
-    const res = await fetch(
-      `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(symbol)}&interval=5m&limit=500`,
-      { signal: AbortSignal.timeout(10000) },
-    );
-    candles(token, await res.json());
+    const rows = history
+      ? await publicData(`klines?symbol=${sym}&interval=5m&limit=500`)
+      : null;
+    const [tick] = await publicData(`aggTrades?limit=1&symbol=${sym}`);
+    snapshot(f.token, Number(tick.T), Number(tick.p), rows);
   } catch {
-    candles(token, null);
+    snapshot(f.token, 0, 0, null);
   }
 }
-$("#refresh").onclick = refresh;
-document.onvisibilitychange = refresh;
-render();
-refresh();
+function poll() {
+  slots.forEach(refresh);
+}
+function pause() {
+  for (const f of slots) {
+    f.trade = 0;
+    f.error = true;
+  }
+  render();
+}
+$("#refresh").onclick = poll;
+document.onvisibilitychange = () => (document.hidden ? pause() : poll());
+window.addEventListener("offline", pause);
+window.addEventListener("online", poll);
+focusSlot(0);
+poll();
 loadMarkets();
-setInterval(refresh, 30000);
+setInterval(poll, 5000);
 setInterval(() => {
-  if (!fresh()) render();
-}, 10000);
+  if (slots.some((f) => f.trade && !freshFeed(f))) render();
+}, 1000);

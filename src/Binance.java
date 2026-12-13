@@ -97,8 +97,8 @@ final class Binance {
     );
   }
 
-  static String ticker(String symbol) throws Exception {
-    return request("ticker/price?symbol=" + encoded(symbol), null, null);
+  static String latest(String symbol) throws Exception {
+    return request("aggTrades?limit=1&symbol=" + encoded(symbol), null, null);
   }
 
   static String candles(String symbol) throws Exception {

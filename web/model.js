@@ -29,3 +29,56 @@ function step(wallet, price, stamp, signal) {
   wallet.log.length = Math.min(wallet.log.length, 50);
 }
 if (typeof module !== "undefined") module.exports = { predict, step };
+
+// A usable tick must be newer than the latest completed five-minute bar.
+function freshFeed(feed, now = Date.now()) {
+  return (
+    Number.isFinite(feed.price) &&
+    feed.price > 0 &&
+    feed.trade > feed.stamp &&
+    feed.stamp > 0 &&
+    now >= feed.trade &&
+    now - feed.trade < 15000 &&
+    now - feed.stamp <= 300000 &&
+    feed.data.length >= 2
+  );
+}
+function updateFeed(feed, time, price, rows, now = Date.now()) {
+  if (rows) {
+    const closed = rows.filter((r) => Number(r[6]) < now);
+    const data = closed.map((r) => Number(r[4]));
+    const stamp = Number(closed[closed.length - 1]?.[6]);
+    if (
+      data.length < 2 ||
+      data.some((v) => !Number.isFinite(v) || v <= 0) ||
+      !Number.isSafeInteger(stamp) ||
+      stamp < feed.stamp ||
+      closed.some((r, i) => stamp - r[6] !== 300000 * (data.length - i - 1))
+    )
+      throw Error("Invalid candles");
+    feed.data = data;
+    feed.stamp = stamp;
+    feed.prediction = data.length >= 200 ? predict(data) : null;
+  }
+  if (
+    !Number.isSafeInteger(time) ||
+    time < feed.lastTrade ||
+    !freshFeed({ ...feed, trade: time, price }, now)
+  )
+    throw Error("Expired quote");
+  feed.trade = feed.lastTrade = time;
+  feed.price = price;
+}
+function paperTick(feed, now = Date.now()) {
+  if (
+    !feed.running ||
+    !feed.prediction ||
+    !freshFeed(feed, now) ||
+    feed.stamp <= feed.wallet.last
+  )
+    return false;
+  step(feed.wallet, feed.price, feed.stamp, feed.prediction.signal);
+  return true;
+}
+if (typeof module !== "undefined")
+  Object.assign(module.exports, { freshFeed, updateFeed, paperTick });
