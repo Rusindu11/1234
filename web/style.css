@@ -232,6 +232,7 @@ footer {
   border-radius: 13px;
 }
 .primary:hover {
+  color: #151b10;
   background: #d6ffa0;
 }
 .primary:disabled {
@@ -344,5 +345,99 @@ footer {
   }
   .periods button {
     padding: 7px 12px;
+  }
+}
+#pair {
+  padding: 0;
+  color: white;
+  min-width: 0;
+  text-align: left;
+}
+#pair strong,
+#price,
+#run,
+.stats b {
+  overflow-wrap: anywhere;
+}
+#pair svg,
+.coin {
+  flex: none;
+}
+#pair svg {
+  color: var(--lime);
+}
+#pair:hover {
+  background: none;
+  color: var(--lime);
+}
+.market {
+  min-width: 0;
+}
+.market small {
+  white-space: nowrap;
+}
+#price {
+  font-size: clamp(23px, 5vw, 36px);
+}
+#picker {
+  width: min(440px, 94vw);
+  background: #14181b;
+  color: white;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 20px;
+}
+#picker::backdrop {
+  background: #000a;
+}
+#picker p,
+#count {
+  font-size: 13px;
+  margin-bottom: 0;
+}
+#picker input,
+#picker select {
+  min-width: 0;
+  background: #0b0e10;
+  border: 1px solid #394045;
+  border-radius: 10px;
+  padding: 12px 8px;
+  color: white;
+  font-size: 15px;
+}
+#search {
+  flex: 1;
+}
+#quote {
+  max-width: 40%;
+}
+.filters {
+  margin: 12px 0 4px;
+}
+#pairs {
+  height: 46vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#pairs button {
+  justify-content: flex-start;
+  width: 100%;
+  padding: 15px;
+  color: #eee;
+}
+#pairs button.active,
+#reload {
+  color: var(--lime);
+}
+#pairs button.active:after {
+  content: "✓";
+  margin-left: auto;
+}
+@media (max-width: 500px) {
+  .market small {
+    display: none;
+  }
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

@@ -9,7 +9,7 @@ test("trend, flat and invalid input", () => {
   assert.throws(() => predict(p.fill(NaN)));
 });
 test("single position, fees, duplicate and old candles", () => {
-  const w = { cash: 1000, btc: 0, last: 0, log: [] };
+  const w = { cash: 1000, position: 0, last: 0, log: [] };
   step(w, 100, 1, "BUY");
   step(w, 100, 2, "BUY");
   step(w, 120, 2, "SELL");
@@ -17,6 +17,6 @@ test("single position, fees, duplicate and old candles", () => {
   assert.equal(w.cash, 990);
   assert.equal(w.log.length, 1);
   step(w, 100, 3, "SELL");
-  assert.equal(w.btc, 0);
+  assert.equal(w.position, 0);
   assert.equal(w.cash, 999.98001);
 });

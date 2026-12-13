@@ -48,6 +48,26 @@
         <span class="pill" id="mode">Paper mode</span>
       </div>
     </header>
+    <dialog id="picker" aria-labelledby="pickerTitle">
+      <div class="row">
+        <strong id="pickerTitle">Spot markets</strong
+        ><button id="dismiss" aria-label="Close">✕</button>
+      </div>
+      <div class="row filters">
+        <input
+          type="search"
+          placeholder="Search coin or pair"
+          id="search"
+          aria-label="Search markets"
+          autocomplete="off"
+        /><select id="quote" aria-label="Quote asset"></select>
+      </div>
+      <div class="row">
+        <span id="count"></span><button id="reload">Reload</button>
+      </div>
+      <div id="pairs"></div>
+      <p>Switching pairs stops the bot. Each pair has its own paper wallet.</p>
+    </dialog>
     <main class="wrap">
       <section>
         <div class="row title">
@@ -61,14 +81,11 @@
         <div class="layout">
           <article class="market">
             <div class="row">
-              <strong
-                ><b class="coin"
-                  ><svg viewBox="0 0 24 24" style="stroke-width: 2.4">
-                    <path
-                      d="M5 5h9a3.5 3.5 0 0 1 0 7H8h7a3.5 3.5 0 0 1 0 7H5M8 5v14M10 2v3m4-3v3m-4 14v3m4-3v3"
-                    /></svg
-                ></b>
-                BTC<span>/ USDT</span></strong
+              <button id="pair" aria-haspopup="dialog">
+                <b class="coin"></b><strong id="pairName"></strong
+                ><svg viewBox="0 0 24 24">
+                  <path d="m6 9 6 6 6-6" />
+                </svg></button
               ><small>BINANCE SPOT</small>
             </div>
             <h2 id="price"></h2>
@@ -101,16 +118,16 @@
               <strong>Paper portfolio</strong><button id="reset">Reset</button>
             </div>
             <div class="stats">
-              <div>Equity (USDT)<b id="equity"></b></div>
+              <div><span id="equityLabel"></span><b id="equity"></b></div>
               <div>Total P&amp;L<b id="profit"></b></div>
-              <div>Cash (USDT)<b id="cash"></b></div>
-              <div>Position (BTC)<b id="btc"></b></div>
+              <div><span id="cashLabel"></span><b id="cash"></b></div>
+              <div><span id="positionLabel"></span><b id="position"></b></div>
             </div>
           </article>
         </div>
       </section>
       <section hidden>
-        <h1>Paper activity</h1>
+        <h1 id="historyTitle">Paper activity</h1>
         <article id="log"></article>
       </section>
       <section hidden>

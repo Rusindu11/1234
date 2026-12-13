@@ -1,7 +1,10 @@
 package lk.pulse.spot;
 
 import java.io.*;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -20,15 +23,49 @@ final class Binance {
     return hex.toString();
   }
 
-  static String params(String side, String id, long time) {
+  static String encoded(String symbol) {
+    if (
+      !symbol.matches("[\\p{L}\\p{N}]{2,80}")
+    ) throw new IllegalArgumentException();
+    try {
+      return URLEncoder.encode(symbol, "UTF-8");
+    } catch (UnsupportedEncodingException e) {
+      throw new AssertionError(e);
+    }
+  }
+
+  static String budget(String rate, boolean inverse, int precision) {
+    BigDecimal price = new BigDecimal(rate);
+    if (
+      price.signum() <= 0 || precision < 0 || precision > 20
+    ) throw new IllegalArgumentException();
+    BigDecimal amount = inverse
+      ? BigDecimal.TEN.multiply(price).setScale(precision, RoundingMode.DOWN)
+      : BigDecimal.TEN.divide(price, precision, RoundingMode.DOWN);
+    if (amount.signum() <= 0) throw new IllegalArgumentException();
+    return amount.stripTrailingZeros().toPlainString();
+  }
+
+  static String params(
+    String symbol,
+    String amount,
+    String side,
+    String id,
+    long time
+  ) {
     if (
       !("BUY".equals(side) || "SELL".equals(side)) ||
+      !amount.matches("[0-9]+(\\.[0-9]+)?") ||
       !id.matches("[a-z0-9]{32}")
     ) throw new IllegalArgumentException();
     return (
-      "symbol=BTCUSDT&side=" +
+      "symbol=" +
+      encoded(symbol) +
+      "&side=" +
       side +
-      "&type=MARKET&quoteOrderQty=10&newClientOrderId=" +
+      "&type=MARKET&quoteOrderQty=" +
+      amount +
+      "&newClientOrderId=" +
       id +
       "&recvWindow=5000&timestamp=" +
       time
@@ -37,12 +74,14 @@ final class Binance {
 
   static String order(
     boolean test,
+    String symbol,
+    String amount,
     String side,
     String id,
     String key,
     String secret
   ) throws Exception {
-    String query = params(side, id, System.currentTimeMillis());
+    String query = params(symbol, amount, side, id, System.currentTimeMillis());
     return request(
       test ? "order/test" : "order",
       key,
@@ -50,8 +89,24 @@ final class Binance {
     );
   }
 
-  static String candles() throws Exception {
-    return request("klines?symbol=BTCUSDT&interval=5m&limit=500", null, null);
+  static String markets() throws Exception {
+    return request(
+      "exchangeInfo?symbolStatus=TRADING&showPermissionSets=false",
+      null,
+      null
+    );
+  }
+
+  static String ticker(String symbol) throws Exception {
+    return request("ticker/price?symbol=" + encoded(symbol), null, null);
+  }
+
+  static String candles(String symbol) throws Exception {
+    return request(
+      "klines?symbol=" + encoded(symbol) + "&interval=5m&limit=500",
+      null,
+      null
+    );
   }
 
   private static String request(
@@ -90,7 +145,9 @@ final class Binance {
         int n;
         while ((n = in.read(buf)) != -1) {
           out.write(buf, 0, n);
-          if (out.size() > 500000) throw new IOException();
+          if (
+            out.size() > (path.startsWith("exchangeInfo") ? 24000000 : 500000)
+          ) throw new IOException();
         }
         return out.toString("UTF-8");
       }

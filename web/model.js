@@ -18,12 +18,12 @@ function predict(p) {
 function step(wallet, price, stamp, signal) {
   if (!(price > 0 && isFinite(price)) || stamp <= wallet.last) return;
   wallet.last = stamp;
-  if (signal === "BUY" && !wallet.btc && wallet.cash >= 10) {
-    wallet.btc = 9.99 / price;
+  if (signal === "BUY" && !wallet.position && wallet.cash >= 10) {
+    wallet.position = 9.99 / price;
     wallet.cash -= 10;
-  } else if (signal === "SELL" && wallet.btc > 0) {
-    wallet.cash += wallet.btc * price * 0.999;
-    wallet.btc = 0;
+  } else if (signal === "SELL" && wallet.position > 0) {
+    wallet.cash += wallet.position * price * 0.999;
+    wallet.position = 0;
   } else return;
   wallet.log.unshift({ signal, stamp, price });
   wallet.log.length = Math.min(wallet.log.length, 50);

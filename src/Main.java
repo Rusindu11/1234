@@ -7,7 +7,7 @@ import android.text.InputType;
 import android.view.*;
 import android.webkit.*;
 import android.widget.*;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.*;
 import org.json.*;
 
@@ -19,6 +19,44 @@ public class Main extends Activity {
   private boolean active, busy;
   private AlertDialog dialog;
   private long close;
+  private int generation;
+  private String selected = "BTCUSDT";
+  private Map<String, Market> markets = Collections.emptyMap();
+
+  private static class Market {
+
+    final String base, quote, symbol;
+    final int precision;
+    final boolean allowed;
+
+    Market(JSONObject info) throws Exception {
+      base = info.getString("baseAsset");
+      quote = info.getString("quoteAsset");
+      symbol = info.getString("symbol");
+      if (!symbol.equals(base + quote)) throw new IllegalArgumentException();
+      Binance.encoded(symbol);
+      precision = info.getInt("quoteAssetPrecision");
+      allowed =
+        info.optBoolean("quoteOrderQtyMarketAllowed") &&
+        info.getJSONArray("orderTypes").toString().contains("\"MARKET\"");
+    }
+
+    String budget(Map<String, Market> book) throws Exception {
+      if (quote.equals("USDT")) return "10";
+      Market rate = book.get(quote + "USDT");
+      boolean inverse = rate == null;
+      if (inverse) rate = book.get("USDT" + quote);
+      if (
+        rate == null || !(inverse ? rate.quote : rate.base).equals(quote)
+      ) throw new IllegalArgumentException();
+      JSONObject tick = new JSONObject(Binance.ticker(rate.symbol));
+      if (
+        !rate.symbol.equals(tick.getString("symbol"))
+      ) throw new IllegalArgumentException();
+      return Binance.budget(tick.getString("price"), inverse, precision);
+    }
+  }
+
   private double price;
   private SharedPreferences prefs;
 
@@ -182,10 +220,64 @@ public class Main extends Activity {
     }
 
     @JavascriptInterface
-    public void refresh() {
+    public void catalog() {
       worker.execute(() -> {
         try {
-          JSONArray rows = new JSONArray(Binance.candles()),
+          JSONArray rows = new JSONObject(Binance.markets()).getJSONArray(
+              "symbols"
+            ),
+            pairs = new JSONArray();
+          Map<String, Market> book = new HashMap<>();
+          for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.getJSONObject(i);
+            if (
+              !row.optBoolean("isSpotTradingAllowed") ||
+              !"TRADING".equals(row.optString("status"))
+            ) continue;
+            try {
+              Market m = new Market(row);
+              book.put(m.symbol, m);
+            } catch (Exception ignored) {}
+          }
+          for (Market m : book.values())
+            pairs.put(
+              new JSONArray()
+                .put(m.base)
+                .put(m.quote)
+                .put(
+                  m.allowed &&
+                    (m.quote.equals("USDT") ||
+                      book.containsKey(m.quote + "USDT") ||
+                      book.containsKey("USDT" + m.quote))
+                )
+            );
+          runOnUiThread(() -> {
+            if (!isDestroyed()) {
+              markets = book;
+              web.evaluateJavascript("catalogLoaded(" + pairs + ")", null);
+            }
+          });
+        } catch (Exception e) {
+          runOnUiThread(() -> {
+            if (!isDestroyed()) web.evaluateJavascript(
+              "catalogLoaded(null)",
+              null
+            );
+          });
+        }
+      });
+    }
+
+    @JavascriptInterface
+    public void refresh(String symbol, int token) {
+      runOnUiThread(() -> {
+        if (!selected.equals(symbol) || generation != token) close = 0;
+        selected = symbol;
+        generation = token;
+      });
+      worker.execute(() -> {
+        try {
+          JSONArray rows = new JSONArray(Binance.candles(symbol)),
             clean = new JSONArray();
           for (int i = 0; i < rows.length(); i++) {
             JSONArray row = rows.getJSONArray(i);
@@ -198,17 +290,20 @@ public class Main extends Activity {
           long time = last.getLong(6);
           double value = last.getDouble(4);
           runOnUiThread(() -> {
-            if (!isDestroyed()) {
+            if (!isDestroyed() && token == generation) {
               close = time;
               price = value;
-              web.evaluateJavascript("candles(" + clean + ")", null);
+              web.evaluateJavascript(
+                "candles(" + token + "," + clean + ")",
+                null
+              );
             }
           });
         } catch (Exception ex) {
           runOnUiThread(() -> {
-            if (!isDestroyed()) {
+            if (!isDestroyed() && token == generation) {
               close = 0;
-              web.evaluateJavascript("candles(null)", null);
+              web.evaluateJavascript("candles(" + token + ",null)", null);
             }
           });
         }
@@ -216,13 +311,20 @@ public class Main extends Activity {
     }
 
     @JavascriptInterface
-    public void review(String side, long stamp) {
+    public void review(String symbol, int token, String side, long stamp) {
       runOnUiThread(() -> {
         if (
           !active ||
           busy ||
           key == null ||
           !("BUY".equals(side) || "SELL".equals(side))
+        ) return;
+        Market market = markets.get(symbol);
+        if (
+          token != generation ||
+          !selected.equals(symbol) ||
+          market == null ||
+          !market.allowed
         ) return;
         if (prefs.contains("pending")) {
           dialog = new AlertDialog.Builder(Main.this)
@@ -247,6 +349,9 @@ public class Main extends Activity {
         }
         submit(
           true,
+          market,
+          token,
+          null,
           side,
           stamp,
           UUID.randomUUID().toString().replace("-", "")
@@ -267,8 +372,21 @@ public class Main extends Activity {
     );
   }
 
-  private void submit(boolean test, String side, long stamp, String id) {
-    if (!valid(stamp) || busy) return;
+  private void submit(
+    boolean test,
+    Market market,
+    int token,
+    String fixedAmount,
+    String side,
+    long stamp,
+    String id
+  ) {
+    if (
+      !valid(stamp) ||
+      busy ||
+      token != generation ||
+      markets.get(selected) != market
+    ) return;
     if (
       !test &&
       !prefs.edit().putLong("last", stamp).putString("pending", id).commit()
@@ -276,6 +394,7 @@ public class Main extends Activity {
       message("Storage error", "Order not sent.");
       return;
     }
+    Map<String, Market> book = markets;
     busy = true;
     String k = key,
       v = secret;
@@ -286,26 +405,48 @@ public class Main extends Activity {
     ).show();
     worker.execute(() -> {
       try {
+        String amount = test ? market.budget(book) : fixedAmount;
+        String target = amount + " " + market.quote;
         JSONObject response = new JSONObject(
-          Binance.order(test, side, id, k, v)
+          Binance.order(test, market.symbol, amount, side, id, k, v)
         );
         if (test) runOnUiThread(() -> {
           busy = false;
-          if (k != key || !valid(stamp)) return;
+          if (
+            k != key ||
+            !valid(stamp) ||
+            token != generation ||
+            markets.get(selected) != market
+          ) return;
+          long deadline = android.os.SystemClock.elapsedRealtime() + 30000;
           dialog = new AlertDialog.Builder(this)
-            .setTitle("REAL MONEY · " + side + " BTC")
+            .setTitle("REAL MONEY · " + side + " " + market.base)
             .setMessage(
-              "BTC/USDT · MARKET\n" +
+              market.base +
+                "/" +
+                market.quote +
+                " · MARKET\n" +
                 (side.equals("BUY")
-                  ? "Spend 10 USDT to buy BTC."
-                  : "Sell BTC to receive about 10 USDT.") +
+                  ? "Spend " + target + " to buy " + market.base + "."
+                  : "Sell " +
+                    market.base +
+                    " to receive about " +
+                    target +
+                    ".") +
                 "\nLast close: " +
                 price +
-                " USDT\nActual price may differ. Fees apply. This cannot be undone."
+                " " +
+                market.quote +
+                "\nActual price may differ. Fees apply. This cannot be undone."
             )
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Confirm " + side, (d, i) -> {
-              if (valid(stamp) && k == key) submit(false, side, stamp, id);
+              if (
+                valid(stamp) &&
+                k == key &&
+                token == generation &&
+                android.os.SystemClock.elapsedRealtime() < deadline
+              ) submit(false, market, token, amount, side, stamp, id);
               else message("Expired", "Order not sent.");
             })
             .show();
@@ -316,7 +457,9 @@ public class Main extends Activity {
             response.getLong("orderId") +
             " · " +
             response.getString("status") +
-            "\nBTC executed: " +
+            "\n" +
+            market.base +
+            " executed: " +
             response.getString("executedQty") +
             "\nVerify final fills and fees in Binance.";
           runOnUiThread(() -> {
