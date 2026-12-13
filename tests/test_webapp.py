@@ -108,7 +108,7 @@ def main() -> None:
           {m["key"] for m in models} == set(webapp.REGISTRY), f"({[m['key'] for m in models]})")
     capabilities = client.get("/api/capabilities").get_json()
     check("capabilities distinguish connected and unavailable modes",
-          {mode["id"] for mode in capabilities["modes"]} >= {"chat", "github-models", "ollama", "image", "video", "research", "agent"})
+          {mode["id"] for mode in capabilities["modes"]} >= {"chat", "gemini", "ollama", "image", "video", "research", "agent"})
     check("GitHub public repository search is available without a token",
           next(mode for mode in capabilities["modes"] if mode["id"] == "research")["available"] is True)
     media_modes = [mode for mode in capabilities["modes"] if mode["id"] in {"image", "video"}]

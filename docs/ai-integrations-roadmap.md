@@ -58,24 +58,29 @@ model license, language quality, RAM/GPU requirements, and terms before pulling
 or distributing any model. Availability in the UI means configured, not that
 the Ollama daemon has been probed or verified as running.
 
-## Optional GitHub Models chat inference
+## Optional Google Gemini free-tier chat
 
-The app includes a server-side OpenAI-compatible chat adapter for GitHub Models.
-It is opt-in and requires an account token with the needed Models permission and
-a supported model id. GitHub's free quota/access can vary by account and plan;
-verify the current terms before use. It is not anonymous, and no token should be
-placed in frontend code or chat.
+The app includes a server-side adapter for Google's Gemini `generateContent` API.
+The key must remain on the Flask server and is sent in the `x-goog-api-key`
+header (never in a URL, frontend code, or chat). Create your own key in Google
+AI Studio, review the current free-tier models, quota, regional eligibility,
+and data terms, then set these environment variables on the app server:
 
 ```sh
-GITHUB_MODELS_ENABLE=true
-GITHUB_MODELS_TOKEN=...          # secret setting; do not commit or paste into chat
-GITHUB_MODELS_MODEL=publisher/model-id
+GEMINI_ENABLE=true
+GEMINI_API_KEY=...       # secret; set privately in your deployment environment
+GEMINI_MODEL=gemini-3.8-flash
 ```
 
-When configured, choose **GitHub Models AI** in the app. Prompts are sent to
-GitHub's inference endpoint. The local miniGPT remains available without a
-provider; its quality is much lower. This text endpoint does not generate images
-or video.
+Then choose **Gemini AI** in the app. Free access and limits can change and may
+depend on the Google account/project and region; verify them in AI Studio before
+use. Do not send sensitive data unless Google's current API terms and your
+project configuration are suitable for it. This is a hosted model service, not
+an open-source model; use the Ollama integration for local open-weight models.
+
+API key setup: [Google AI Studio API keys](https://aistudio.google.com/apikey).
+Provider docs: [Gemini API key security](https://ai.google.dev/gemini-api/docs/api-key)
+and [pricing/free-tier details](https://ai.google.dev/gemini-api/docs/pricing).
 
 ## Research and agents
 
@@ -96,6 +101,6 @@ text-completion model; it is not an image, video, or robust instruction-followin
 model. Checkpoint files and token binaries are local generated artifacts and are
 not committed to Git. The UI includes read-only Repo research, public GitHub
 repository search, an optional local Ollama chat adapter, and an optional
-server-side GitHub Models chat adapter. Image and Video generation are
+server-side Google Gemini chat adapter. Image and Video generation are
 intentionally disabled; these text providers do not provide media inference.
 Deep web research is not connected.

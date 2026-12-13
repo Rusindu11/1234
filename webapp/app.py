@@ -293,11 +293,10 @@ def api_models():
 def api_capabilities():
     """Report honestly which modalities have a runnable backend right now."""
     text_ready = any(os.path.exists(spec["file"]) for spec in REGISTRY.values())
-    github_models_ready = (
-        os.environ.get("GITHUB_MODELS_ENABLE", "").lower() in {"1", "true", "yes"}
-        and bool(os.environ.get("GITHUB_MODELS_TOKEN", "").strip())
-        and bool(os.environ.get("GITHUB_MODELS_MODEL", "").strip())
-    )
+    gemini_enabled = os.environ.get("GEMINI_ENABLE", "").lower() in {"1", "true", "yes"}
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    gemini_model = os.environ.get("GEMINI_MODEL", "").strip()
+    gemini_ready = gemini_enabled and bool(gemini_key) and bool(gemini_model)
     ollama_enabled = os.environ.get("OLLAMA_ENABLE", "").lower() in {"1", "true", "yes"}
     ollama_model = os.environ.get("OLLAMA_MODEL", "").strip()
     ollama_url = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434").strip()
@@ -306,10 +305,10 @@ def api_capabilities():
         "modes": [
             {"id": "chat", "label": "Chat", "available": text_ready,
              "detail": "Local experimental text-completion checkpoints."},
-            {"id": "github-models", "label": "GitHub Models AI", "available": github_models_ready,
-             "provider": "GitHub Models" if github_models_ready else None,
-             "detail": "Optional hosted chat API; account access and free quota depend on GitHub's current plan." if github_models_ready else
-                       "Set GITHUB_MODELS_ENABLE=true, GITHUB_MODELS_TOKEN, and GITHUB_MODELS_MODEL server-side; free usage depends on account quota."},
+            {"id": "gemini", "label": "Gemini AI", "available": gemini_ready,
+             "provider": f"Gemini · {gemini_model}" if gemini_ready else None,
+             "detail": "Hosted Gemini text inference; prompts are sent to Google and account quotas/terms apply." if gemini_ready else
+                       "Create a Gemini API key in Google AI Studio, then set GEMINI_ENABLE=true, GEMINI_API_KEY, and GEMINI_MODEL on the app server."},
             {"id": "ollama", "label": "Ollama local AI", "available": ollama_ready,
              "provider": f"Ollama · {ollama_model}" if ollama_ready else None,
              "detail": "Local model inference through the Ollama service; prompts go to the configured Ollama host." if ollama_ready else
@@ -402,25 +401,25 @@ def api_github_search():
                     "note": "Public GitHub repository search; not code search."})
 
 
-_GITHUB_MODELS_LOCK = threading.Lock()
-_GITHUB_MODELS_TIMES: dict[str, list[float]] = {}
+_GEMINI_LOCK = threading.Lock()
+_GEMINI_TIMES: dict[str, list[float]] = {}
 
 
-@app.post("/api/github/models/chat")
-def api_github_models_chat():
-    """Optional OpenAI-compatible GitHub Models inference; credential stays server-side."""
-    if os.environ.get("GITHUB_MODELS_ENABLE", "").lower() not in {"1", "true", "yes"}:
-        return jsonify({"error": "GitHub Models is disabled. Explicitly set GITHUB_MODELS_ENABLE=true to opt in."}), 503
-    token = os.environ.get("GITHUB_MODELS_TOKEN", "").strip()
-    model = os.environ.get("GITHUB_MODELS_MODEL", "").strip()
-    if not token or not re.fullmatch(r"[A-Za-z0-9._/-]{2,160}", model):
-        return jsonify({"error": "Configure a server-side GitHub Models token and model id."}), 503
+@app.post("/api/gemini/chat")
+def api_gemini_chat():
+    """Optional Gemini generateContent adapter; API key remains server-side."""
+    if os.environ.get("GEMINI_ENABLE", "").lower() not in {"1", "true", "yes"}:
+        return jsonify({"error": "Gemini is disabled. Set GEMINI_ENABLE=true on the app server to opt in."}), 503
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    model = os.environ.get("GEMINI_MODEL", "").strip()
+    if not api_key or not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", model):
+        return jsonify({"error": "Configure a server-side Gemini API key and model id."}), 503
 
     payload = request.get_json(silent=True) or {}
     messages = payload.get("messages")
     if not isinstance(messages, list) or not messages or len(messages) > 16:
         return jsonify({"error": "messages must contain 1 to 16 entries."}), 400
-    clean_messages = []
+    contents = []
     chars = 0
     for item in messages:
         if not isinstance(item, dict) or item.get("role") not in {"user", "assistant"}:
@@ -429,61 +428,68 @@ def api_github_models_chat():
         if not isinstance(content, str) or not content.strip() or len(content) > 4_000:
             return jsonify({"error": "each message must contain 1 to 4,000 characters."}), 400
         chars += len(content)
-        clean_messages.append({"role": item["role"], "content": content})
+        contents.append({"role": "user" if item["role"] == "user" else "model",
+                         "parts": [{"text": content}]})
     if chars > 12_000:
         return jsonify({"error": "conversation is too long for this endpoint."}), 400
 
     client = request.remote_addr or "unknown"
     now = time.time()
-    with _GITHUB_MODELS_LOCK:
-        recent = [stamp for stamp in _GITHUB_MODELS_TIMES.get(client, []) if now - stamp < 600]
+    with _GEMINI_LOCK:
+        recent = [stamp for stamp in _GEMINI_TIMES.get(client, []) if now - stamp < 600]
         if len(recent) >= 5:
-            _GITHUB_MODELS_TIMES[client] = recent
-            return jsonify({"error": "Limit reached: five hosted chat requests per client every ten minutes."}), 429
+            _GEMINI_TIMES[client] = recent
+            return jsonify({"error": "Limit reached: five hosted AI requests per client every ten minutes."}), 429
         recent.append(now)
-        _GITHUB_MODELS_TIMES[client] = recent
+        _GEMINI_TIMES[client] = recent
 
     try:
         temperature = min(max(float(payload.get("temperature", 0.7)), 0.0), 2.0)
         max_tokens = min(max(int(payload.get("max_tokens", 500)), 1), 1_000)
     except (TypeError, ValueError):
         return jsonify({"error": "invalid generation settings"}), 400
-    body = json.dumps({"model": model, "messages": clean_messages,
-                       "temperature": temperature, "max_tokens": max_tokens}).encode("utf-8")
+    body = json.dumps({
+        "contents": contents,
+        "generationConfig": {"temperature": temperature, "maxOutputTokens": max_tokens},
+    }).encode("utf-8")
+    endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{urllib.parse.quote(model, safe='')}:generateContent"
     req = urllib.request.Request(
-        "https://models.github.ai/inference/chat/completions", data=body, method="POST",
-        headers={"Authorization": f"Bearer {token}",
-                 "Content-Type": "application/json",
-                 "Accept": "application/vnd.github+json",
-                 "X-GitHub-Api-Version": "2022-11-28",
-                 "User-Agent": "miniGPT-GitHub-Models"},
+        endpoint, data=body, method="POST",
+        headers={"x-goog-api-key": api_key, "Content-Type": "application/json",
+                 "Accept": "application/json", "User-Agent": "miniGPT-Gemini"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=30) as response:
+        with urllib.request.urlopen(req, timeout=45) as response:
             raw = response.read(1_000_000)
         result = json.loads(raw.decode("utf-8"))
     except urllib.error.HTTPError as exc:
         if exc.code in {401, 403}:
-            return jsonify({"error": "GitHub Models rejected access. Verify token permissions, model id, and account access."}), 502
+            return jsonify({"error": "Google Gemini rejected the key or project. Check key restrictions, API access, and account eligibility."}), 502
         if exc.code == 429:
-            return jsonify({"error": "GitHub Models quota/rate limit reached. Check your account's current quota."}), 429
-        return jsonify({"error": f"GitHub Models returned HTTP {exc.code}."}), 502
+            return jsonify({"error": "Gemini quota/rate limit reached. Check current limits in Google AI Studio."}), 429
+        if exc.code == 404:
+            return jsonify({"error": "Gemini model not found or unavailable to this project. Check GEMINI_MODEL in AI Studio."}), 502
+        return jsonify({"error": f"Gemini API returned HTTP {exc.code}."}), 502
     except (urllib.error.URLError, TimeoutError):
-        return jsonify({"error": "Could not reach the GitHub Models inference endpoint."}), 502
+        return jsonify({"error": "Could not reach the Google Gemini API."}), 502
     except (UnicodeDecodeError, json.JSONDecodeError):
-        return jsonify({"error": "GitHub Models returned an invalid response."}), 502
+        return jsonify({"error": "Gemini returned an invalid response."}), 502
 
     if not isinstance(result, dict):
-        return jsonify({"error": "GitHub Models returned an unexpected response."}), 502
-    choices = result.get("choices") or []
-    if not choices or not isinstance(choices[0], dict):
-        return jsonify({"error": "GitHub Models returned no assistant response."}), 502
-    assistant = choices[0].get("message") or {}
-    completion = assistant.get("content") if isinstance(assistant, dict) else None
-    if not isinstance(completion, str):
-        return jsonify({"error": "GitHub Models returned an unsupported response format."}), 502
-    return jsonify({"completion": completion, "provider": "GitHub Models",
-                    "model": model, "usage": result.get("usage")})
+        return jsonify({"error": "Gemini returned an unexpected response."}), 502
+    candidates = result.get("candidates") or []
+    candidate = candidates[0] if candidates and isinstance(candidates[0], dict) else {}
+    response_content = candidate.get("content") or {}
+    parts = response_content.get("parts") if isinstance(response_content, dict) else []
+    completion = "".join(part.get("text", "") for part in parts
+                         if isinstance(part, dict) and isinstance(part.get("text"), str))
+    if not completion:
+        return jsonify({"error": "Gemini returned no text response."}), 502
+    usage = result.get("usageMetadata") or {}
+    return jsonify({"completion": completion, "provider": "Google Gemini", "model": model,
+                    "usage": {"prompt_tokens": usage.get("promptTokenCount"),
+                              "completion_tokens": usage.get("candidatesTokenCount"),
+                              "total_tokens": usage.get("totalTokenCount")}})
 
 
 _OLLAMA_LOCK = threading.Lock()
