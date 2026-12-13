@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://api.binance.com; img-src 'self' data:"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://api.binance.com wss://stream.binance.com:443; img-src 'self' data:"
     />
     <title>Pulse · Spot agent</title>
     <link rel="stylesheet" href="style.css" />
@@ -50,7 +50,7 @@
     </header>
     <dialog id="picker" aria-labelledby="pickerTitle">
       <div class="row">
-        <strong id="pickerTitle">Spot markets</strong
+        <strong id="pickerTitle">All Spot markets</strong
         ><button id="dismiss" aria-label="Close">✕</button>
       </div>
       <div class="row filters">
@@ -65,6 +65,9 @@
       <div class="row">
         <span id="count"></span><button id="reload">Reload</button>
       </div>
+      <div class="row legends">
+        <span>Pair</span><span>Last price · quote units</span>
+      </div>
       <div id="pairs"></div>
       <p>Choose a pair for the selected slot. The other bots keep running.</p>
     </dialog>
@@ -78,11 +81,11 @@
             ><span id="source">Connecting…</span>
           </button>
         </div>
-        <div id="slots" role="group" aria-label="Market slots">
-          <button><b></b><em></em><span></span></button>
-          <button><b></b><em></em><span></span></button>
-          <button><b></b><em></em><span></span></button>
+        <div class="row monitor">
+          <button id="markets" aria-haspopup="dialog">All markets ↗</button
+          ><span id="streamStatus">Connecting…</span>
         </div>
+        <div id="slots" role="group" aria-label="Market slots"></div>
         <div class="row toolbar">
           <span id="summary"></span><button id="batch">Start all ready</button>
         </div>
@@ -157,6 +160,7 @@
       </footer>
     </main>
     <script src="model.js"></script>
+    <script src="monitor.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

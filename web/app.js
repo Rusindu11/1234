@@ -31,10 +31,44 @@ function slot(base, quote, token) {
   };
 }
 const slots = [
-  slot("BTC", "USDT", 0),
-  slot("ETH", "USDT", 1),
-  slot("SOL", "USDT", 2),
-];
+  "BTC",
+  "ETH",
+  "SOL",
+  "BNB",
+  "XRP",
+  "DOGE",
+  "ADA",
+  "TRX",
+  "LINK",
+  "LTC",
+].map((asset, index) => slot(asset, "USDT", index));
+const cards = slots.map(() => {
+  const button = document.createElement("button");
+  button.innerHTML = "<b></b><em></em><span></span>";
+  $("#slots").append(button);
+  return button;
+});
+const monitor = new MarketMonitor(
+  () => slots.map((f) => f.symbol),
+  async (requestId) => {
+    if (native) {
+      native.prices(requestId);
+      return;
+    }
+    try {
+      const rows = await publicData("ticker/price?symbolStatus=TRADING");
+      pricesLoaded(
+        requestId,
+        rows.map((row) => [row.symbol, row.price]),
+      );
+    } catch {
+      pricesLoaded(requestId, []);
+    }
+  },
+);
+window.pricesLoaded = (requestId, rows) => {
+  if (requestId === monitor.pending) monitor.seed(rows);
+};
 const active = () => slots[current];
 const tradable = (f) => freshFeed(f) && !!f.prediction && !document.hidden;
 let markets =
@@ -82,6 +116,7 @@ function selectMarket(b, q) {
   const existing = slots.findIndex((f) => f.symbol === b + q);
   if (existing >= 0) {
     focusSlot(existing);
+    cards[existing].scrollIntoView({ block: "nearest", inline: "nearest" });
     return;
   }
   const old = active();
@@ -90,7 +125,8 @@ function selectMarket(b, q) {
     !confirm(`Stop ${old.symbol} and replace it with ${b + q}?`)
   )
     return;
-  slots[current] = slot(b, q, old.token + 3);
+  slots[current] = slot(b, q, old.token + slots.length);
+  monitor.reset();
   focusSlot(current);
   refresh(active());
 }
@@ -115,11 +151,15 @@ function filterMarkets() {
     for (const [b, q] of list.slice(offset, offset + 60)) {
       const button = document.createElement("button");
       button.textContent = b + " / " + q;
+      const price = document.createElement("span");
+      price.dataset.pair = b + q;
+      button.append(price);
       if (slots.some((f) => f.symbol === b + q)) button.className = "active";
       button.onclick = () => selectMarket(b, q);
       panel.append(button);
     }
     offset += 60;
+    paintPrices();
   }
   append();
   panel.onscroll = () => {
@@ -199,11 +239,12 @@ try {
     catalogStatus = "Cached";
   }
 } catch {}
-$("#pair").onclick = () => {
+$("#markets").onclick = $("#pair").onclick = () => {
   $("#search").value = "";
   $("#quote").value = "";
   filterMarkets();
   $("#picker").showModal();
+  paintPrices();
 };
 $("#dismiss").onclick = () => $("#picker").close();
 $("#search").oninput = $("#quote").onchange = filterMarkets;
@@ -326,7 +367,7 @@ function render() {
   );
   $("#source").className = ready ? "green" : "";
   slots.forEach((item, i) => {
-    const card = all("#slots button")[i],
+    const card = cards[i],
       ok = tradable(item);
     card.classList.toggle("selected", i === current);
     card.setAttribute("aria-pressed", String(i === current));
@@ -352,8 +393,8 @@ function render() {
   text(
     "#summary",
     live
-      ? "3 markets · Confirm orders individually"
-      : `${count} / 3 paper bots enabled`,
+      ? `${slots.length} markets · Confirm individually`
+      : `${count} / ${slots.length} paper bots enabled`,
   );
   $("#batch").hidden = live;
   text("#batch", count ? "Stop all" : "Start all ready");
@@ -498,11 +539,13 @@ window.sessionChanged = (on) => {
   tab(0);
 };
 window.snapshot = (token, time, price, rows) => {
-  const f = slots[token % 3];
+  const f = slots[token % slots.length];
   if (!f || token !== f.token) return;
   f.pending = false;
   try {
     if (document.hidden || !navigator.onLine) throw Error();
+    // A REST response can be older than a trade already delivered by the socket.
+    if (!rows && time > 0 && time < f.lastTrade && freshFeed(f)) return;
     updateFeed(f, time, price, rows);
     f.error = false;
     processSignal(f);
@@ -510,8 +553,18 @@ window.snapshot = (token, time, price, rows) => {
     f.error = true;
     f.trade = 0;
   }
-  render();
+  scheduleRender();
 };
+let renderQueued = false;
+function scheduleRender() {
+  if (!renderQueued) {
+    renderQueued = true;
+    requestAnimationFrame(() => {
+      renderQueued = false;
+      render();
+    });
+  }
+}
 async function publicData(path) {
   const res = await fetch("https://api.binance.com/api/v3/" + path, {
     cache: "no-store",
@@ -521,7 +574,14 @@ async function publicData(path) {
   return res.json();
 }
 async function refresh(f) {
-  if (document.hidden || f.pending) return;
+  if (
+    document.hidden ||
+    !navigator.onLine ||
+    f.pending ||
+    Date.now() - (f.lastAttempt || 0) < 900
+  )
+    return;
+  f.lastAttempt = Date.now();
   f.pending = true;
   const history =
     !f.stamp || Date.now() - f.stamp > 300000 || Date.now() < f.stamp;
@@ -544,6 +604,7 @@ function poll() {
   slots.forEach(refresh);
 }
 function pause() {
+  monitor.reset();
   for (const f of slots) {
     f.trade = 0;
     f.error = true;
@@ -551,13 +612,75 @@ function pause() {
   render();
 }
 $("#refresh").onclick = poll;
-document.onvisibilitychange = () => (document.hidden ? pause() : poll());
-window.addEventListener("offline", pause);
-window.addEventListener("online", poll);
+function paintPrices() {
+  if (!$("#picker").open) return;
+  const ok = monitor.available();
+  for (const label of all("#pairs [data-pair]")) {
+    const tick = monitor.quotes.get(label.dataset.pair);
+    const value = ok && tick ? marketPrice(tick.price) : "—";
+    if (value !== label.textContent) label.textContent = value;
+  }
+}
+function heartbeat() {
+  if (document.hidden || !navigator.onLine) return;
+  const now = Date.now();
+  monitor.tick(now);
+  for (const f of slots) {
+    const trade = monitor.trades.get(f.symbol);
+    if (
+      trade &&
+      trade.time >= f.lastTrade &&
+      trade.time <= now &&
+      now - trade.time < 15000 &&
+      f.stamp
+    ) {
+      try {
+        updateFeed(f, trade.time, trade.price, null, now);
+        f.error = false;
+        processSignal(f);
+      } catch {
+        f.trade = 0;
+        f.error = true;
+      }
+      monitor.trades.delete(f.symbol);
+    }
+    // Without the socket, poll timestamped trades at 1s only while the
+    // bulk REST endpoint is healthy. Back off on individual errors.
+    const fallback =
+      !monitor.streaming(now) && monitor.available(now) && !f.error;
+    const interval = fallback ? 900 : 4900;
+    if (!f.pending && now - (f.lastAttempt || 0) >= interval) refresh(f);
+  }
+  const online = monitor.available(now);
+  text(
+    "#streamStatus",
+    (catalogStatus === "Binance" ? `${markets.length} pairs · ` : "") +
+      (monitor.streaming(now)
+        ? "Live · 1s"
+        : online
+          ? "REST · 1s"
+          : "Reconnecting…"),
+  );
+  $("#streamStatus").className = online ? "green" : "";
+  paintPrices();
+  scheduleRender();
+}
+function resume() {
+  heartbeat();
+  poll();
+}
+document.onvisibilitychange = () => (document.hidden ? pause() : resume());
+window.addEventListener("offline", () => {
+  pause();
+  text("#streamStatus", "Offline");
+  paintPrices();
+});
+window.addEventListener("online", resume);
 focusSlot(0);
-poll();
+resume();
 loadMarkets();
-setInterval(poll, 5000);
+setInterval(heartbeat, 1000);
+
 setInterval(() => {
-  if (slots.some((f) => f.trade && !freshFeed(f))) render();
-}, 1000);
+  if (!document.hidden && navigator.onLine && !$("#picker").open) loadMarkets();
+}, 900000);

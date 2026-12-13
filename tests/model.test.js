@@ -21,7 +21,7 @@ test("single position, fees, duplicate and old candles", () => {
   assert.equal(w.cash, 999.98001);
 });
 const { freshFeed, updateFeed, paperTick } = require("../web/model");
-test("three pairs can enter on the same candle, use actual tick prices and pause independently", () => {
+test("ten pairs can enter on the same candle, use actual tick prices and pause independently", () => {
   const now = 1800000010000;
   const bars = Array.from({ length: 300 }, (_, i) => [
     0,
@@ -32,7 +32,7 @@ test("three pairs can enter on the same candle, use actual tick prices and pause
     0,
     now - 10001 - 300000 * (299 - i),
   ]);
-  const slots = [3, 25, 31].map((price) => {
+  const slots = [3, 25, 31, 4, 5, 6, 7, 8, 9, 10].map((price) => {
     const f = {
       stamp: 0,
       running: true,
@@ -52,4 +52,85 @@ test("three pairs can enter on the same candle, use actual tick prices and pause
   assert.throws(() => updateFeed(slots[1], now + 1, 25, null, now));
   assert.throws(() => updateFeed(slots[1], now, 0, null, now));
   assert.throws(() => updateFeed(slots[1], now, 25, bars.slice(0, -1), now));
+});
+const Monitor = require("../web/monitor");
+test("stream keeps unchanged markets, rejects stale messages and separates tickers from executions", () => {
+  const m = new Monitor(
+      () => ["BTCUSDT"],
+      () => {},
+    ),
+    now = 1800000000000;
+  m.pending = now - 1000;
+  m.receive(
+    { stream: "!miniTicker@arr", data: [{ s: "BTCUSDT", c: "50", E: now }] },
+    now,
+  );
+  m.seed(
+    [
+      ["BTCUSDT", "49"],
+      ["OTHER", "2"],
+    ],
+    now,
+  );
+  m.receive(
+    {
+      stream: "!miniTicker@arr",
+      data: [{ s: "BTCUSDT", c: "48", E: now - 1000 }],
+    },
+    now,
+  );
+  assert.equal(m.quotes.get("BTCUSDT").price, 50);
+  assert.equal(m.quotes.get("OTHER").price, 2);
+  assert.equal(m.trades.size, 0);
+  const msg = {
+    stream: "btcusdt@aggTrade",
+    data: { e: "aggTrade", s: "BTCUSDT", T: now, p: "51", a: 5 },
+  };
+  m.receive(msg, now + 16000);
+  assert.equal(m.trades.size, 0);
+  m.receive(msg, now);
+  m.receive({ ...msg, data: { ...msg.data, a: 4, p: "36" } }, now);
+  assert.equal(m.trades.get("BTCUSDT").price, 51);
+  assert.equal(m.available(now + 6000), false);
+  m.reset();
+  assert.equal(m.trades.size, 0);
+});
+test("one connection covers the market and ten slots, with a single pending bulk snapshot and reconnect", () => {
+  const old = global.WebSocket;
+  const requests = [];
+  const connections = [];
+  global.WebSocket = class {
+    constructor(url) {
+      this.url = url;
+      connections.push(this);
+    }
+    close() {
+      this.onclose();
+    }
+  };
+  try {
+    const m = new Monitor(
+      () => Array.from({ length: 10 }, (_, i) => "A" + i + "USDT"),
+      (id) => requests.push(id),
+    );
+    const now = Date.now();
+    m.tick(now);
+    m.tick(now + 1000);
+    assert.equal(requests.length, 1);
+    assert.equal(connections.length, 1);
+    assert.equal(connections[0].url.split("@aggTrade").length, 11);
+    assert.match(connections[0].url, /!miniTicker@arr/);
+    m.seed([["XUSDT", "3"]], now + 1100);
+    m.tick(now + 2000);
+    assert.equal(requests.length, 2);
+    connections[0].close();
+    m.tick(m.retry - 1);
+    assert.equal(connections.length, 1);
+    m.tick(m.retry);
+    assert.equal(connections.length, 2);
+    m.reset();
+    assert.equal(m.available(), false);
+  } finally {
+    global.WebSocket = old;
+  }
 });

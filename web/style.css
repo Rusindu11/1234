@@ -443,15 +443,16 @@ footer {
 }
 #slots {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 9px;
 }
 #slots button {
+  min-width: 0;
   background: #14181b;
   border: 1px solid var(--line);
   border-radius: 16px;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 7px;
   text-align: left;
   padding: 16px;
@@ -469,6 +470,7 @@ footer {
   overflow-wrap: anywhere;
 }
 #slots b {
+  font-size: 13px;
   color: #c2cacc;
   overflow-wrap: anywhere;
 }
@@ -487,13 +489,48 @@ footer {
   opacity: 0.55;
   cursor: default;
 }
+.monitor {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+#markets {
+  color: var(--lime);
+  padding: 8px 0;
+}
+#pairs button span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  color: #b9c3c7;
+}
+#pairs button.active span {
+  color: inherit;
+}
+.legends {
+  padding: 8px 15px 10px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+@media (max-width: 960px) {
+  #slots button {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+}
 @media (max-width: 650px) {
   #slots {
+    grid-template-columns: repeat(5, minmax(94px, 29%));
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
     gap: 6px;
   }
   #slots button {
     grid-template-columns: minmax(0, 1fr);
-    padding: 12px 8px;
+    scroll-snap-align: start;
+    padding: 9px 8px;
     font-size: 12px;
     border-radius: 12px;
   }

@@ -20,8 +20,8 @@ public class Main extends Activity {
   private volatile boolean active;
   private boolean busy;
   private AlertDialog dialog;
-  private final ExecutorService feeds = Executors.newFixedThreadPool(3);
-  private final Feed[] slots = new Feed[3];
+  private final ExecutorService feeds = Executors.newFixedThreadPool(6);
+  private final Feed[] slots = new Feed[10];
   private volatile int focused = -1;
 
   private static final class Feed {
@@ -119,7 +119,9 @@ public class Main extends Activity {
           if (url.startsWith(root)) {
             String name = url.substring(root.length());
             if (
-              name.matches("index\\.html|style\\.css|app\\.js|model\\.js")
+              name.matches(
+                "index\\.html|style\\.css|app\\.js|monitor\\.js|model\\.js"
+              )
             ) try {
               String type = name.endsWith("js")
                 ? "application/javascript"
@@ -247,6 +249,30 @@ public class Main extends Activity {
     }
 
     @JavascriptInterface
+    public void prices(long requestId) {
+      feeds.execute(() -> {
+        JSONArray prices = new JSONArray();
+        try {
+          JSONArray rows = new JSONArray(Binance.prices());
+          for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.getJSONObject(i);
+            String symbol = row.getString("symbol");
+            double value = row.getDouble("price");
+            if (value > 0 && Double.isFinite(value)) prices.put(
+              new JSONArray().put(symbol).put(value)
+            );
+          }
+        } catch (Exception ex) {
+          prices = new JSONArray();
+        }
+        String callback = "pricesLoaded(" + requestId + "," + prices + ")";
+        runOnUiThread(() -> {
+          if (!isDestroyed()) web.evaluateJavascript(callback, null);
+        });
+      });
+    }
+
+    @JavascriptInterface
     public void catalog() {
       worker.execute(() -> {
         try {
@@ -305,7 +331,7 @@ public class Main extends Activity {
       if (token < 0) return;
       runOnUiThread(() -> {
         if (isDestroyed()) return;
-        int index = token % 3;
+        int index = token % slots.length;
         Feed old = slots[index];
         if (
           old == null || token != old.token || !old.symbol.equals(symbol)
@@ -408,7 +434,7 @@ public class Main extends Activity {
     if (
       token < 0 || token != focused || market != markets.get(market.symbol)
     ) return false;
-    Feed feed = slots[token % 3];
+    Feed feed = slots[token % slots.length];
     if (
       feed == null || feed.token != token || !feed.symbol.equals(market.symbol)
     ) return false;
@@ -518,7 +544,7 @@ public class Main extends Activity {
                     target +
                     ".") +
                 "\nLatest trade: " +
-                slots[token % 3].price +
+                slots[token % slots.length].price +
                 " " +
                 market.quote +
                 "\nActual price may differ. Fees apply. This cannot be undone."

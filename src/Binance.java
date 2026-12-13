@@ -97,6 +97,10 @@ final class Binance {
     );
   }
 
+  static String prices() throws Exception {
+    return request("ticker/price?symbolStatus=TRADING", null, null);
+  }
+
   static String latest(String symbol) throws Exception {
     return request("aggTrades?limit=1&symbol=" + encoded(symbol), null, null);
   }
