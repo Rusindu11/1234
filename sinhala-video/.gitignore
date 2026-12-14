@@ -1,0 +1,7 @@
+# render intermediates (regenerate with scripts/build_all.py)
+build/
+*.log
+__pycache__/
+
+# large rendered deliverable (stays in the workspace, not in git)
+Honda-CB600F-Hornet-Review-Sinhala.mp4
